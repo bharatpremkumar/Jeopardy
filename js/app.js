@@ -11,6 +11,8 @@ let spotifyApi = null;
 let spotifyController = null;
 let songPosition = null;
 let songInterval = null;
+let countdownDurationSeconds = quizSettings.answerSeconds;
+let songDurationSeconds = 20;
 let questionsLeft = categories.reduce((total, category) =>
   total + category.questions.filter(q => q.q && q.a).length, 0);
 
@@ -30,6 +32,8 @@ function saveGame() {
       currentTeamIndex,
       gameStarted,
       gameFinished,
+      quizSelected,
+      quiz: { ...quizSettings, categories },
       usedQuestions: [...usedQuestions],
       activeQuestion
     }));
@@ -47,29 +51,35 @@ function restoreGame() {
         !Number.isInteger(saved.currentTeamIndex) || saved.currentTeamIndex < 0 ||
         saved.currentTeamIndex >= Math.max(saved.teams.length, 1) ||
         typeof saved.gameStarted !== 'boolean' ||
+        (saved.gameStarted && saved.quizSelected === false) ||
         (saved.gameStarted && saved.teams.length < 2) ||
         !Array.isArray(saved.usedQuestions)) return;
 
+    const restoredQuiz = saved.quiz ? validateQuiz(saved.quiz) : validateQuiz({ ...quizSettings, categories });
     const restoredQuestions = new Set(saved.usedQuestions);
     for (const key of restoredQuestions) {
       if (typeof key !== 'string' || !/^\d+-\d+$/.test(key)) return;
       const [col, row] = key.split('-').map(Number);
-      const question = categories[col]?.questions[row];
+      const question = restoredQuiz.categories[col]?.questions[row];
       if (!question?.q || !question.a) return;
     }
 
+    if (saved.quizSelected !== false) applyQuiz(restoredQuiz);
+    quizDraft = JSON.parse(JSON.stringify(restoredQuiz));
+    renderQuizEditor();
     teams = saved.teams.map(team => ({ ...team, score: Math.max(0, team.score) }));
     currentTeamIndex = saved.currentTeamIndex;
     gameFinished = saved.gameFinished === true;
     usedQuestions = restoredQuestions;
-    questionsLeft -= usedQuestions.size;
+    questionsLeft = categories.reduce((total, category) =>
+      total + category.questions.filter(q => q.q && q.a).length, 0) - usedQuestions.size;
 
     if (!saved.gameStarted) {
       renderTeamList();
       return;
     }
 
-    startGame();
+    startGame(false);
     if (gameFinished || questionsLeft === 0) {
       showWinner();
       return;
@@ -154,20 +164,42 @@ function renderTeamList() {
   const list = document.getElementById('team-list');
   const colors = ['#e74c3c','#3498db','#2ecc71','#f39c12','#9b59b6','#1abc9c','#e67e22','#e91e63'];
   list.innerHTML = teams.map((t, i) =>
-    `<li><span><span style="color:${colors[i%colors.length]}">● </span>${t.name}</span><button class="remove-team" onclick="removeTeam(${i})">✕</button></li>`
+    `<li><span><span style="color:${colors[i%colors.length]}">● </span>${escapeHtml(t.name)}</span><button class="remove-team" onclick="removeTeam(${i})">✕</button></li>`
   ).join('');
-  document.getElementById('start-btn').disabled = teams.length < 2;
+  document.getElementById('start-btn').disabled = teams.length < 2 || !quizSelected || quizBusy;
 }
 
-function startGame() {
-  if (teams.length < 2) return;
-  gameStarted = true;
-  document.getElementById('setup-screen').classList.remove('active');
-  document.getElementById('game-screen').classList.add('active');
-  renderScoreboard();
-  renderBoard();
-  updateTurn();
-  saveGame();
+async function startGame(animate = true) {
+  const loading = document.getElementById('loading-screen');
+  if (teams.length < 2 || !quizSelected || quizBusy || gameStarted ||
+      loading.classList.contains('active')) return;
+  try {
+    if (animate) {
+      document.getElementById('setup-screen').classList.remove('active');
+      loading.classList.add('active');
+      loading.focus();
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        await loading.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 400 }).finished;
+      }
+    }
+    questionsLeft = categories.reduce((total, category) =>
+      total + category.questions.filter(q => q.q && q.a).length, 0) - usedQuestions.size;
+    renderScoreboard();
+    renderBoard();
+    updateTurn();
+    gameStarted = true;
+    document.getElementById('editor-screen').classList.remove('active');
+    document.getElementById('setup-screen').classList.remove('active');
+    document.getElementById('game-screen').classList.add('active');
+    if (animate) document.querySelector('.board-scroll').focus();
+    saveGame();
+  } catch {
+    document.getElementById('setup-screen').classList.add('active');
+    document.getElementById('quiz-picker-error').textContent = 'Kunne ikke starte spillet. Prøv igjen.';
+    document.getElementById('start-btn').focus();
+  } finally {
+    loading.classList.remove('active');
+  }
 }
 
 // ===== GAME =====
@@ -176,7 +208,7 @@ function renderScoreboard() {
   sb.innerHTML = teams.map((t, i) =>
     `<div class="team-score" id="team-${i}">
       <button type="button" class="team-select" onclick="selectTeam(${i})" aria-pressed="${i === currentTeamIndex}">
-        <span class="team-name">${t.name}</span>
+        <span class="team-name">${escapeHtml(t.name)}</span>
         <span class="score-value">${t.score}</span>
       </button>
       <div class="score-controls">
@@ -212,15 +244,16 @@ function updateTurn() {
 function renderBoard() {
   const board = document.getElementById('board');
   board.style.gridTemplateColumns = `repeat(${categories.length}, 1fr)`;
+  board.style.minWidth = `${categories.length * 120}px`;
   let html = '';
   categories.forEach(c => {
-    html += `<div class="category-header">${c.name}</div>`;
+    html += `<div class="category-header">${escapeHtml(c.name)}</div>`;
   });
   for (let row = 0; row < 5; row++) {
     for (let col = 0; col < categories.length; col++) {
       const q = categories[col].questions[row];
       if (q.q && q.a && !usedQuestions.has(`${col}-${row}`)) {
-        html += `<div class="cell" id="cell-${col}-${row}" onclick="openQuestion(${col},${row})">${q.points}</div>`;
+        html += `<button type="button" class="cell" id="cell-${col}-${row}" onclick="openQuestion(${col},${row})" aria-label="${escapeHtml(categories[col].name)}, ${q.points} poeng">${q.points}</button>`;
       } else {
         html += `<div class="cell used" id="cell-${col}-${row}"></div>`;
       }
@@ -234,6 +267,8 @@ function openQuestion(col, row, animate = true) {
   if (cell.classList.contains('used')) return;
   const cat = categories[col];
   const q = cat.questions[row];
+  countdownDurationSeconds = q.answerSeconds ?? quizSettings.answerSeconds;
+  songDurationSeconds = q.songSeconds ?? 20;
 
   clearInterval(countdownInterval);
   countdownEndsAt = null;
@@ -242,11 +277,7 @@ function openQuestion(col, row, animate = true) {
   document.getElementById('countdown-btn').textContent = 'Start nedtelling';
   document.getElementById('modal-category').textContent = cat.name;
   document.getElementById('modal-points').textContent = q.points + ' poeng';
-  let audioTag = '';
-  if (cat.isAudio) {
-    audioTag = '<div style="font-size:3rem;margin-bottom:12px;">🎧</div>';
-  }
-  document.getElementById('modal-question').innerHTML = audioTag + q.q.replace(/\n/g, '<br>');
+  document.getElementById('modal-question').textContent = q.spotify ? `🎧\n${q.q}` : q.q;
   document.getElementById('modal-answer').textContent = q.a;
   document.getElementById('modal-answer').style.display = 'none';
   document.getElementById('reveal-btn').style.display = 'inline-block';
@@ -312,11 +343,11 @@ function loadSong() {
 function updateSongTimer() {
   const button = document.getElementById('play-song-btn');
   const played = songPosition.running ? songPosition.ms + Date.now() - songPosition.at : songPosition.ms;
-  const seconds = Math.max(0, Math.ceil((20000 - played) / 1000));
+  const seconds = Math.max(0, Math.ceil((songDurationSeconds * 1000 - played) / 1000));
   if (seconds > 0) {
     button.textContent = button.classList.contains('paused') ? `Pause ${seconds} sek` : `${seconds} sek`;
     button.classList.toggle('warning', seconds <= 10);
-    button.style.setProperty('--countdown-hue', String(seconds * 6));
+    button.style.setProperty('--countdown-hue', String(seconds / songDurationSeconds * 120));
     return;
   }
   clearInterval(songInterval);
@@ -348,6 +379,7 @@ function playSong() {
   songPosition = { ms: 0, at: Date.now(), running: false };
   updateSongTimer();
   songInterval = setInterval(updateSongTimer, 250);
+  spotifyController.seek(0);
   spotifyController.play();
 }
 
@@ -363,7 +395,7 @@ function toggleCountdown() {
   saveGame();
 }
 
-function startCountdown(endsAt = Date.now() + 60000) {
+function startCountdown(endsAt = Date.now() + countdownDurationSeconds * 1000) {
   clearInterval(countdownInterval);
   countdownEndsAt = endsAt;
   countdownPausedMs = null;
@@ -384,8 +416,8 @@ function updateCountdown() {
     `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
   document.getElementById('countdown-label').textContent = paused ? 'Pause' : seconds > 0 ? 'Tid igjen' : 'Tiden er ute!';
   countdown.classList.toggle('paused', paused);
-  countdown.style.setProperty('--elapsed', String(60 - seconds));
-  countdown.style.setProperty('--countdown-hue', String(seconds * 2));
+  countdown.style.setProperty('--elapsed', String(60 * (1 - Math.min(seconds / countdownDurationSeconds, 1))));
+  countdown.style.setProperty('--countdown-hue', String(Math.min(seconds / countdownDurationSeconds, 1) * 120));
   countdown.classList.toggle('warning', seconds > 0 && seconds <= 10);
   countdown.classList.toggle('expired', seconds === 0);
   if (seconds === 0) clearInterval(countdownInterval);
@@ -397,7 +429,7 @@ function revealAnswer() {
   const award = document.getElementById('team-award');
   award.style.display = 'flex';
   award.innerHTML = teams.map((t, i) =>
-    `<button class="award-btn" onclick="awardPoints(${i})">${t.name}</button>`
+    `<button class="award-btn" onclick="awardPoints(${i})">${escapeHtml(t.name)}</button>`
   ).join('') + `<button class="award-btn no-one" onclick="awardPoints(-1)">Ingen riktig</button>`;
   saveGame();
 }
@@ -458,7 +490,7 @@ function showWinner() {
   container.innerHTML = sorted.map((t, i) =>
     `<div class="final-score-row ${i === 0 ? 'winner' : ''}">
       <div class="final-rank">#${i + 1}</div>
-      <div class="final-name">${i === 0 ? '👑 ' : ''}${t.name}</div>
+      <div class="final-name">${i === 0 ? '👑 ' : ''}${escapeHtml(t.name)}</div>
       <div class="final-pts">${t.score}</div>
     </div>`
   ).join('');

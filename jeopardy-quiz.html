@@ -9,10 +9,75 @@
 </head>
 <body>
 
+<main id="editor-screen" class="screen">
+  <h1>Lag din egen quiz</h1>
+  <form id="quiz-editor" class="editor-box">
+    <div class="editor-toolbar">
+      <button type="button" id="back-to-start">Tilbake til start</button>
+      <div class="editor-actions">
+        <button type="button" id="save-quiz">Lagre oppsett</button>
+        <button type="submit">Gå videre til lag</button>
+      </div>
+    </div>
+    <section aria-labelledby="quiz-settings-heading">
+      <h2 id="quiz-settings-heading">Quizoppsett</h2>
+      <div class="editor-fields">
+        <label for="quiz-name">Navn på quizen
+          <input id="quiz-name" required maxlength="100">
+        </label>
+        <label for="column-count">Antall kolonner
+          <input id="column-count" type="number" min="1" max="20" step="1" required>
+        </label>
+        <label for="answer-seconds">Svartid i sekunder
+          <input id="answer-seconds" type="number" min="1" max="3600" step="1" required>
+        </label>
+      </div>
+      <p>Hver kolonne har fem spørsmål. Tomme spørsmål kan ikke velges i spillet. Egen svartid på et spørsmål overstyrer svartiden for quizen.</p>
+    </section>
+    <div class="category-workspace">
+      <nav id="category-navigation" class="category-navigation" aria-label="Kategorier"></nav>
+      <div id="category-editor"></div>
+    </div>
+    <p id="editor-error" class="team-error" role="alert"></p>
+    <p id="editor-status" role="status"></p>
+    <p>Lagrer du med samme navn, erstattes det tidligere oppsettet.</p>
+  </form>
+</main>
+
+<div id="loading-screen" class="screen" role="status" tabindex="-1">
+  <span class="loading-spinner" aria-hidden="true"></span>
+  <p>Starter spillet</p>
+</div>
+
 <!-- SETUP SCREEN -->
 <div id="setup-screen" class="screen">
   <h1>JEOPARDY!</h1>
   <div class="setup-box">
+    <section class="quiz-picker" aria-labelledby="saved-heading">
+      <h2 id="saved-heading">Velg quiz</h2>
+      <p>Oppsettene lagres i denne nettleseren på denne maskinen.</p>
+      <div class="saved-quiz-choice">
+        <label for="saved-quizzes">Velg oppsett</label>
+        <select id="saved-quizzes" disabled><option value="">Ingen oppsett lagret</option></select>
+      </div>
+      <div class="editor-actions">
+        <button type="button" id="load-quiz" disabled>Hent oppsett</button>
+        <button type="button" id="delete-quiz" class="delete-quiz-btn" disabled>Slett oppsett</button>
+      </div>
+      <div class="editor-actions">
+        <button type="button" id="new-quiz" class="secondary-btn">Lag en ny quiz</button>
+        <button type="button" id="edit-quiz" class="secondary-btn" hidden>Rediger quiz</button>
+      </div>
+      <div id="quiz-status" class="quiz-status" data-state="empty" role="status">
+        <span class="quiz-status-icon" aria-hidden="true"></span>
+        <div>
+          <p id="selected-quiz" class="quiz-status-title">Ingen quiz valgt</p>
+          <p id="quiz-status-description">Hent et lagret oppsett, eller lag en ny quiz.</p>
+        </div>
+      </div>
+      <p id="quiz-picker-error" class="team-error" role="alert"></p>
+      <p id="quiz-picker-status" class="visually-hidden" role="status"></p>
+    </section>
     <h2>Legg til lag</h2>
     <div class="team-input-row">
       <input type="text" id="team-name-input" placeholder="Lagnavn..." maxlength="20" aria-label="Lagnavn" aria-describedby="team-error" />
@@ -31,12 +96,12 @@
       <li>Hver runde:
         <ul>
           <li>Et lag velger en spørsmålskategori og en poengsum.</li>
-          <li>Laget får <strong>1 minutt</strong> til å svare.</li>
-          <li>Ved feil svar får <strong>neste lag 1 minutt</strong> til å svare på det samme spørsmålet.</li>
+          <li>Laget får <strong>svartiden som er valgt i quizoppsettet</strong>.</li>
+          <li>Ved feil svar får <strong>neste lag samme svartid</strong> til å svare på spørsmålet. Start nedtellingen på nytt.</li>
           <li>Dette fortsetter til et lag svarer riktig, eller alle lag har prøvd. Hvis ingen svarer riktig, får <strong>ingen poeng</strong>.</li>
         </ul>
       </li>
-      <li>Musikken til <strong>musikkspørsmålene spilles bare én gang.</strong> Hver sang spilles <strong>i 20 sekunder</strong> fra starten.</li>
+      <li>Musikken til <strong>musikkspørsmålene spilles én gang</strong> fra starten, <strong>så lenge som valgt for sangen</strong>.</li>
       <li>Spillet er over når det er en soleklar vinner, eller alle spørsmålene er tatt.</li>
     </ol>
   </div>
@@ -91,6 +156,7 @@
 </div>
 
 <script src="js/questions.js"></script>
+<script src="js/editor.js"></script>
 <script src="js/app.js"></script>
 <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
 
