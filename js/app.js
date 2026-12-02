@@ -6,6 +6,10 @@ let gameFinished = false;
 let usedQuestions = new Set();
 let countdownEndsAt = null;
 let countdownInterval = null;
+let spotifyApi = null;
+let spotifyController = null;
+let songPosition = null;
+let songInterval = null;
 let questionsLeft = categories.reduce((total, category) =>
   total + category.questions.filter(q => q.q && q.a).length, 0);
 
@@ -246,6 +250,11 @@ function openQuestion(col, row, animate = true) {
   document.getElementById('modal').dataset.row = row;
   document.getElementById('question-front').textContent = q.points;
   cell.classList.add('open');
+  const playButton = document.getElementById('play-song-btn');
+  playButton.hidden = !q.spotify;
+  playButton.textContent = 'Spill av sangen';
+  playButton.classList.remove('playing', 'warning');
+  loadSong();
 
   if (animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const source = cell.getBoundingClientRect();
@@ -268,6 +277,56 @@ function openQuestion(col, row, animate = true) {
     ], { duration: 600, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' });
   }
   saveGame();
+}
+
+window.onSpotifyIframeApiReady = IFrameAPI => {
+  spotifyApi = IFrameAPI;
+  loadSong();
+};
+
+function loadSong() {
+  const modal = document.getElementById('modal');
+  if (!spotifyApi || !modal.classList.contains('active')) return;
+  const q = categories[modal.dataset.col].questions[modal.dataset.row];
+  if (!q.spotify) return;
+  const uri = `spotify:track:${q.spotify}`;
+  if (spotifyController) {
+    spotifyController.loadUri(uri);
+    return;
+  }
+  spotifyApi.createController(document.getElementById('spotify-embed'), { uri }, controller => {
+    spotifyController = controller;
+    controller.addListener('playback_update', e => {
+      if (!document.getElementById('play-song-btn').classList.contains('playing')) return;
+      songPosition = { ms: e.data.position, at: Date.now(), running: !e.data.isPaused && !e.data.isBuffering };
+    });
+  });
+}
+
+function updateSongTimer() {
+  const button = document.getElementById('play-song-btn');
+  const played = songPosition.running ? songPosition.ms + Date.now() - songPosition.at : songPosition.ms;
+  const seconds = Math.max(0, Math.ceil((20000 - played) / 1000));
+  if (seconds > 0) {
+    button.textContent = `${seconds} sek`;
+    button.classList.toggle('warning', seconds <= 10);
+    button.style.setProperty('--countdown-hue', String(seconds * 6));
+    return;
+  }
+  clearInterval(songInterval);
+  spotifyController.pause();
+  button.textContent = 'Spill av på nytt';
+  button.classList.remove('playing', 'warning');
+}
+
+function playSong() {
+  const button = document.getElementById('play-song-btn');
+  if (!spotifyController || button.classList.contains('playing')) return;
+  button.classList.add('playing');
+  songPosition = { ms: 0, at: Date.now(), running: false };
+  updateSongTimer();
+  songInterval = setInterval(updateSongTimer, 250);
+  spotifyController.play();
 }
 
 function startCountdown(endsAt = Date.now() + 60000) {
@@ -337,6 +396,8 @@ function awardPoints(teamIndex) {
 function closeModal() {
   clearInterval(countdownInterval);
   countdownEndsAt = null;
+  clearInterval(songInterval);
+  spotifyController?.pause();
   document.querySelector('.question-card').getAnimations().forEach(animation => animation.cancel());
   document.querySelector('.cell.open')?.classList.remove('open');
   document.getElementById('modal').classList.remove('active');

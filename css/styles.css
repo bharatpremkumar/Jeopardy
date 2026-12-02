@@ -560,7 +560,8 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .countdown.warning .countdown-progress,
   .countdown.expired,
-  .countdown.expired .countdown-track {
+  .countdown.expired .countdown-track,
+  .countdown-btn.warning {
     animation: none;
   }
 }
@@ -586,6 +587,28 @@ body {
 
 .reveal-btn:hover,
 .countdown-btn:hover { transform: scale(1.05); }
+
+.countdown-btn.playing {
+  background: hsl(var(--countdown-hue, 120), 70%, 45%);
+  color: var(--white);
+  cursor: default;
+  font-variant-numeric: tabular-nums;
+}
+
+.countdown-btn.warning {
+  animation: countdown-pulse 1s ease-in-out infinite;
+}
+
+.spotify-player {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
 
 .team-award-section {
   display: flex;

@@ -61,6 +61,7 @@
       <div class="points-label" id="modal-points"></div>
       <div class="question-text" id="modal-question"></div>
       <div class="countdown-controls">
+        <button type="button" class="countdown-btn" id="play-song-btn" onclick="playSong()" hidden>Spill av sangen</button>
         <button type="button" class="countdown-btn" id="countdown-btn" onclick="startCountdown()">Start nedtelling</button>
         <div class="countdown" id="countdown" role="timer" aria-live="off" hidden>
           <svg class="countdown-ring" viewBox="0 0 120 120" aria-hidden="true">
@@ -85,8 +86,13 @@
   <button class="restart-btn" onclick="restartGame()">Spill igjen</button>
 </div>
 
+<div class="spotify-player" aria-hidden="true">
+  <div id="spotify-embed"></div>
+</div>
+
 <script src="js/questions.js"></script>
 <script src="js/app.js"></script>
+<script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
 
 </body>
 </html>

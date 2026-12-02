@@ -36,22 +36,22 @@ const categories = [
     name: "Mat (musikk)",
     isAudio: true,
     questions: [
-      { points: 100, q: "Hvilken sang er dette?", a: "Tequila" },
-      { points: 200, q: "Hvilken sang er dette?", a: "Apple av Charli xcx" },
-      { points: 300, q: "Hvem synger her?", a: "Bakergutten til Baker Harepus fra Hakkebakkeskogen" },
-      { points: 400, q: "Hvilket band er dette?", a: "Pikekyss" },
-      { points: 500, q: "Hvilken sang er dette?", a: "Chop Suey av System of a Down" }
+      { points: 100, q: "Hvilken sang er dette?", a: "Tequila", spotify: "020XZ8mDVjzbnmvjL6GKls" },
+      { points: 200, q: "Hvilken sang er dette?", a: "Apple av Charli xcx", spotify: "19RybK6XDbAVpcdxSbZL1o" },
+      { points: 300, q: "Hvem synger her?", a: "Bakergutten til Baker Harepus fra Hakkebakkeskogen", spotify: "4TgThKXEWRGm4gz0r93y1n" },
+      { points: 400, q: "Hvilket band er dette?", a: "Pikekyss", spotify: "4nBxBHVeZ6TRLnjZTGl0On" },
+      { points: 500, q: "Hvilken sang er dette?", a: "Chop Suey av System of a Down", spotify: "2DlHlPMa4M17kufBvI2lEN" }
     ]
   },
   {
     name: "Farger (musikk)",
     isAudio: true,
     questions: [
-      { points: 100, q: "Hvilket band er dette?", a: "Pink Floyd" },
-      { points: 200, q: "Hvilket band er dette?", a: "Green Day" },
-      { points: 300, q: "Hvilken gruppe er dette?", a: "Black Eyed Peas" },
-      { points: 400, q: "Hvilket band er dette?", a: "Yellowroots" },
-      { points: 500, q: "Hvilket band er dette?", a: "Deep Purple" }
+      { points: 100, q: "Hvilket band er dette?", a: "Pink Floyd", spotify: "2ctvdKmETyOzPb2GiJJT53" },
+      { points: 200, q: "Hvilket band er dette?", a: "Green Day", spotify: "3IVRacQwKGORqcxNEPMXlA" },
+      { points: 300, q: "Hvilken gruppe er dette?", a: "Black Eyed Peas", spotify: "4kLLWz7srcuLKA7Et40PQR" },
+      { points: 400, q: "Hvilket band er dette?", a: "Yellowroots", spotify: "12PBy2dCAPCd3hQ9aksHwJ" },
+      { points: 500, q: "Hvilket band er dette?", a: "Deep Purple", spotify: "5MMnwYs0hIxkENRsbkWJ2G" }
     ]
   },
   {
