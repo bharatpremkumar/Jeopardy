@@ -1,0 +1,371 @@
+// ===== STATE =====
+let teams = [];
+let currentTeamIndex = 0;
+let gameStarted = false;
+let gameFinished = false;
+let usedQuestions = new Set();
+let countdownEndsAt = null;
+let countdownInterval = null;
+let questionsLeft = categories.reduce((total, category) =>
+  total + category.questions.filter(q => q.q && q.a).length, 0);
+
+function saveGame() {
+  const modal = document.getElementById('modal');
+  const activeQuestion = modal.classList.contains('active') ? {
+    col: Number(modal.dataset.col),
+    row: Number(modal.dataset.row),
+    revealed: document.getElementById('modal-answer').style.display !== 'none',
+    countdownEndsAt
+  } : null;
+
+  try {
+    localStorage.setItem('jeopardy-game', JSON.stringify({
+      teams,
+      currentTeamIndex,
+      gameStarted,
+      gameFinished,
+      usedQuestions: [...usedQuestions],
+      activeQuestion
+    }));
+  } catch (error) {
+    console.warn('Kunne ikke lagre spillet i nettleseren.', error);
+  }
+}
+
+function restoreGame() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('jeopardy-game'));
+    if (!saved || !Array.isArray(saved.teams) || saved.teams.length > 8 ||
+        !saved.teams.every(team => team && typeof team.name === 'string' &&
+          team.name.trim() && Number.isSafeInteger(team.score)) ||
+        !Number.isInteger(saved.currentTeamIndex) || saved.currentTeamIndex < 0 ||
+        saved.currentTeamIndex >= Math.max(saved.teams.length, 1) ||
+        typeof saved.gameStarted !== 'boolean' ||
+        (saved.gameStarted && saved.teams.length < 2) ||
+        !Array.isArray(saved.usedQuestions)) return;
+
+    const restoredQuestions = new Set(saved.usedQuestions);
+    for (const key of restoredQuestions) {
+      if (typeof key !== 'string' || !/^\d+-\d+$/.test(key)) return;
+      const [col, row] = key.split('-').map(Number);
+      const question = categories[col]?.questions[row];
+      if (!question?.q || !question.a) return;
+    }
+
+    teams = saved.teams.map(team => ({ ...team, score: Math.max(0, team.score) }));
+    currentTeamIndex = saved.currentTeamIndex;
+    gameFinished = saved.gameFinished === true;
+    usedQuestions = restoredQuestions;
+    questionsLeft -= usedQuestions.size;
+
+    if (!saved.gameStarted) {
+      renderTeamList();
+      return;
+    }
+
+    startGame();
+    if (gameFinished || questionsLeft === 0) {
+      showWinner();
+      return;
+    }
+
+    const active = saved.activeQuestion;
+    if (active && Number.isInteger(active.col) && Number.isInteger(active.row) &&
+        categories[active.col]?.questions[active.row]?.q &&
+        !usedQuestions.has(`${active.col}-${active.row}`)) {
+      openQuestion(active.col, active.row, false);
+      if (Number.isSafeInteger(active.countdownEndsAt) && active.countdownEndsAt > 0) {
+        startCountdown(active.countdownEndsAt);
+      }
+      if (active.revealed) revealAnswer();
+    }
+  } catch (error) {
+    console.warn('Kunne ikke hente lagret spill fra nettleseren.', error);
+  }
+}
+
+function restartGame() {
+  try {
+    localStorage.removeItem('jeopardy-game');
+  } catch (error) {
+    console.warn('Kunne ikke fjerne lagret spill fra nettleseren.', error);
+  }
+  location.reload();
+}
+
+// ===== SETUP =====
+const teamInput = document.getElementById('team-name-input');
+teamInput.addEventListener('keydown', e => { if (e.key === 'Enter') addTeam(); });
+teamInput.addEventListener('input', () => {
+  document.getElementById('team-error').textContent = '';
+  teamInput.removeAttribute('aria-invalid');
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.repeat || e.defaultPrevented) return;
+  if (document.getElementById('modal').classList.contains('active')) {
+    e.preventDefault();
+    closeModal();
+  } else if (gameStarted && !gameFinished) {
+    e.preventDefault();
+    endGame();
+  }
+});
+
+function addTeam() {
+  const name = teamInput.value.trim();
+  let message = '';
+  if (!name) {
+    message = 'Skriv inn et lagnavn.';
+  } else if (teams.some(t => t.name.toLowerCase() === name.toLowerCase())) {
+    message = 'Et lag med dette navnet finnes allerede.';
+  } else if (teams.length >= 8) {
+    message = 'Du kan legge til maksimalt 8 lag.';
+  }
+  if (message) {
+    document.getElementById('team-error').textContent = message;
+    teamInput.setAttribute('aria-invalid', 'true');
+    teamInput.focus();
+    return;
+  }
+  teams.push({ name, score: 0 });
+  teamInput.value = '';
+  renderTeamList();
+  saveGame();
+}
+
+function removeTeam(i) {
+  teams.splice(i, 1);
+  renderTeamList();
+  saveGame();
+}
+
+function renderTeamList() {
+  document.getElementById('team-error').textContent = '';
+  teamInput.removeAttribute('aria-invalid');
+  const list = document.getElementById('team-list');
+  const colors = ['#e74c3c','#3498db','#2ecc71','#f39c12','#9b59b6','#1abc9c','#e67e22','#e91e63'];
+  list.innerHTML = teams.map((t, i) =>
+    `<li><span><span style="color:${colors[i%colors.length]}">● </span>${t.name}</span><button class="remove-team" onclick="removeTeam(${i})">✕</button></li>`
+  ).join('');
+  document.getElementById('start-btn').disabled = teams.length < 2;
+}
+
+function startGame() {
+  if (teams.length < 2) return;
+  gameStarted = true;
+  document.getElementById('setup-screen').classList.remove('active');
+  document.getElementById('game-screen').classList.add('active');
+  renderScoreboard();
+  renderBoard();
+  updateTurn();
+  saveGame();
+}
+
+// ===== GAME =====
+function renderScoreboard() {
+  const sb = document.getElementById('scoreboard');
+  sb.innerHTML = teams.map((t, i) =>
+    `<div class="team-score" id="team-${i}">
+      <button type="button" class="team-select" onclick="selectTeam(${i})" aria-pressed="${i === currentTeamIndex}">
+        <span class="team-name">${t.name}</span>
+        <span class="score-value">${t.score}</span>
+      </button>
+      <div class="score-controls">
+        <button type="button" onclick="adjustScore(${i}, 100)" aria-label="Legg til 100 poeng for lag ${i + 1}">+100</button>
+        <button type="button" onclick="adjustScore(${i}, -100)" aria-label="Trekk fra 100 poeng for lag ${i + 1}" ${t.score === 0 ? 'disabled' : ''}>−100</button>
+      </div>
+    </div>`
+  ).join('');
+}
+
+function adjustScore(teamIndex, amount) {
+  teams[teamIndex].score = Math.max(0, teams[teamIndex].score + amount);
+  renderScoreboard();
+  updateTurn();
+  saveGame();
+}
+
+function selectTeam(teamIndex) {
+  currentTeamIndex = teamIndex;
+  updateTurn();
+  saveGame();
+}
+
+function updateTurn() {
+  document.querySelectorAll('.team-score').forEach((el, i) => {
+    el.classList.toggle('active-team', i === currentTeamIndex);
+  });
+  document.querySelectorAll('.team-select').forEach((el, i) => {
+    el.setAttribute('aria-pressed', String(i === currentTeamIndex));
+  });
+}
+
+function renderBoard() {
+  const board = document.getElementById('board');
+  board.style.gridTemplateColumns = `repeat(${categories.length}, 1fr)`;
+  let html = '';
+  categories.forEach(c => {
+    html += `<div class="category-header">${c.name}</div>`;
+  });
+  for (let row = 0; row < 5; row++) {
+    for (let col = 0; col < categories.length; col++) {
+      const q = categories[col].questions[row];
+      if (q.q && q.a && !usedQuestions.has(`${col}-${row}`)) {
+        html += `<div class="cell" id="cell-${col}-${row}" onclick="openQuestion(${col},${row})">${q.points}</div>`;
+      } else {
+        html += `<div class="cell used" id="cell-${col}-${row}"></div>`;
+      }
+    }
+  }
+  board.innerHTML = html;
+}
+
+function openQuestion(col, row, animate = true) {
+  const cell = document.getElementById(`cell-${col}-${row}`);
+  if (cell.classList.contains('used')) return;
+  const cat = categories[col];
+  const q = cat.questions[row];
+
+  clearInterval(countdownInterval);
+  countdownEndsAt = null;
+  document.getElementById('countdown').hidden = true;
+  document.getElementById('countdown-btn').textContent = 'Start nedtelling';
+  document.getElementById('modal-category').textContent = cat.name;
+  document.getElementById('modal-points').textContent = q.points + ' poeng';
+  let audioTag = '';
+  if (cat.isAudio) {
+    audioTag = '<div style="font-size:3rem;margin-bottom:12px;">🎧</div>';
+  }
+  document.getElementById('modal-question').innerHTML = audioTag + q.q.replace(/\n/g, '<br>');
+  document.getElementById('modal-answer').textContent = q.a;
+  document.getElementById('modal-answer').style.display = 'none';
+  document.getElementById('reveal-btn').style.display = 'inline-block';
+  document.getElementById('team-award').style.display = 'none';
+  document.getElementById('modal').classList.add('active');
+  document.getElementById('modal').dataset.col = col;
+  document.getElementById('modal').dataset.row = row;
+  document.getElementById('question-front').textContent = q.points;
+  cell.classList.add('open');
+
+  if (animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const source = cell.getBoundingClientRect();
+    const target = document.getElementById('modal').getBoundingClientRect();
+    document.querySelector('.question-card').animate([
+      {
+        left: `${source.left - target.left}px`,
+        top: `${source.top - target.top}px`,
+        width: `${source.width}px`,
+        height: `${source.height}px`,
+        transform: 'rotateY(0deg)'
+      },
+      {
+        left: '0px',
+        top: '0px',
+        width: '100%',
+        height: '100%',
+        transform: 'rotateY(180deg)'
+      }
+    ], { duration: 600, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' });
+  }
+  saveGame();
+}
+
+function startCountdown(endsAt = Date.now() + 60000) {
+  clearInterval(countdownInterval);
+  countdownEndsAt = endsAt;
+  document.getElementById('countdown').hidden = false;
+  document.getElementById('countdown-btn').textContent = 'Start på nytt';
+  updateCountdown();
+  if (countdownEndsAt > Date.now()) {
+    countdownInterval = setInterval(updateCountdown, 250);
+  }
+  saveGame();
+}
+
+function updateCountdown() {
+  const seconds = Math.max(0, Math.ceil((countdownEndsAt - Date.now()) / 1000));
+  const countdown = document.getElementById('countdown');
+  document.getElementById('countdown-time').textContent =
+    `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+  document.getElementById('countdown-label').textContent = seconds > 0 ? 'Tid igjen' : 'Tiden er ute!';
+  countdown.style.setProperty('--elapsed', String(60 - seconds));
+  countdown.style.setProperty('--countdown-hue', String(seconds * 2));
+  countdown.classList.toggle('warning', seconds > 0 && seconds <= 10);
+  countdown.classList.toggle('expired', seconds === 0);
+  if (seconds === 0) clearInterval(countdownInterval);
+}
+
+function revealAnswer() {
+  document.getElementById('modal-answer').style.display = 'block';
+  document.getElementById('reveal-btn').style.display = 'none';
+  const award = document.getElementById('team-award');
+  award.style.display = 'flex';
+  award.innerHTML = teams.map((t, i) =>
+    `<button class="award-btn" onclick="awardPoints(${i})">${t.name}</button>`
+  ).join('') + `<button class="award-btn no-one" onclick="awardPoints(-1)">Ingen riktig</button>`;
+  saveGame();
+}
+
+function awardPoints(teamIndex) {
+  const modal = document.getElementById('modal');
+  const col = parseInt(modal.dataset.col);
+  const row = parseInt(modal.dataset.row);
+  const key = `${col}-${row}`;
+  if (usedQuestions.has(key)) return;
+  const points = categories[col].questions[row].points;
+
+  if (teamIndex >= 0) {
+    teams[teamIndex].score += points;
+  }
+
+  document.getElementById(`cell-${col}-${row}`).classList.add('used');
+  document.getElementById(`cell-${col}-${row}`).textContent = '';
+  usedQuestions.add(key);
+  questionsLeft--;
+
+  closeModal();
+  renderScoreboard();
+
+  updateTurn();
+  saveGame();
+
+  if (questionsLeft === 0) {
+    setTimeout(showWinner, 600);
+  }
+}
+
+function closeModal() {
+  clearInterval(countdownInterval);
+  countdownEndsAt = null;
+  document.querySelector('.question-card').getAnimations().forEach(animation => animation.cancel());
+  document.querySelector('.cell.open')?.classList.remove('open');
+  document.getElementById('modal').classList.remove('active');
+  saveGame();
+}
+
+function endGame() {
+  if (confirm('Vil dere avslutte spillet og vise resultatet?')) {
+    showWinner();
+  }
+}
+
+function showWinner() {
+  gameFinished = true;
+  closeModal();
+  document.getElementById('game-screen').classList.remove('active');
+  document.getElementById('winner-screen').classList.add('active');
+  const sorted = [...teams].sort((a, b) => b.score - a.score);
+  const container = document.getElementById('final-scores');
+  container.innerHTML = sorted.map((t, i) =>
+    `<div class="final-score-row ${i === 0 ? 'winner' : ''}">
+      <div class="final-rank">#${i + 1}</div>
+      <div class="final-name">${i === 0 ? '👑 ' : ''}${t.name}</div>
+      <div class="final-pts">${t.score}</div>
+    </div>`
+  ).join('');
+}
+
+restoreGame();
+if (!gameStarted) {
+  document.getElementById('setup-screen').classList.add('active');
+}
