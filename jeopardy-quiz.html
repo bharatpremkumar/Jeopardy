@@ -63,14 +63,14 @@
       <div class="countdown-controls">
         <button type="button" class="countdown-btn" id="play-song-btn" onclick="playSong()" hidden>Spill av sangen</button>
         <button type="button" class="countdown-btn" id="countdown-btn" onclick="startCountdown()">Start nedtelling</button>
-        <div class="countdown" id="countdown" role="timer" aria-live="off" hidden>
+        <button type="button" class="countdown" id="countdown" onclick="toggleCountdown()" hidden>
           <svg class="countdown-ring" viewBox="0 0 120 120" aria-hidden="true">
             <circle class="countdown-track" cx="60" cy="60" r="54"></circle>
             <circle class="countdown-progress" cx="60" cy="60" r="54" pathLength="60"></circle>
           </svg>
           <span class="countdown-time" id="countdown-time">01:00</span>
           <span class="countdown-label" id="countdown-label">Tid igjen</span>
-        </div>
+        </button>
       </div>
       <div class="answer-text" id="modal-answer" style="display:none;"></div>
       <button class="reveal-btn" id="reveal-btn" onclick="revealAnswer()">Vis svaret</button>

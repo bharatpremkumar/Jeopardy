@@ -5,6 +5,7 @@ let gameStarted = false;
 let gameFinished = false;
 let usedQuestions = new Set();
 let countdownEndsAt = null;
+let countdownPausedMs = null;
 let countdownInterval = null;
 let spotifyApi = null;
 let spotifyController = null;
@@ -19,7 +20,8 @@ function saveGame() {
     col: Number(modal.dataset.col),
     row: Number(modal.dataset.row),
     revealed: document.getElementById('modal-answer').style.display !== 'none',
-    countdownEndsAt
+    countdownEndsAt,
+    countdownPausedMs
   } : null;
 
   try {
@@ -78,7 +80,10 @@ function restoreGame() {
         categories[active.col]?.questions[active.row]?.q &&
         !usedQuestions.has(`${active.col}-${active.row}`)) {
       openQuestion(active.col, active.row, false);
-      if (Number.isSafeInteger(active.countdownEndsAt) && active.countdownEndsAt > 0) {
+      if (Number.isSafeInteger(active.countdownPausedMs) && active.countdownPausedMs > 0) {
+        startCountdown(Date.now() + active.countdownPausedMs);
+        toggleCountdown();
+      } else if (Number.isSafeInteger(active.countdownEndsAt) && active.countdownEndsAt > 0) {
         startCountdown(active.countdownEndsAt);
       }
       if (active.revealed) revealAnswer();
@@ -232,6 +237,7 @@ function openQuestion(col, row, animate = true) {
 
   clearInterval(countdownInterval);
   countdownEndsAt = null;
+  countdownPausedMs = null;
   document.getElementById('countdown').hidden = true;
   document.getElementById('countdown-btn').textContent = 'Start nedtelling';
   document.getElementById('modal-category').textContent = cat.name;
@@ -253,7 +259,7 @@ function openQuestion(col, row, animate = true) {
   const playButton = document.getElementById('play-song-btn');
   playButton.hidden = !q.spotify;
   playButton.textContent = 'Spill av sangen';
-  playButton.classList.remove('playing', 'warning');
+  playButton.classList.remove('playing', 'paused', 'warning');
   loadSong();
 
   if (animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -308,7 +314,7 @@ function updateSongTimer() {
   const played = songPosition.running ? songPosition.ms + Date.now() - songPosition.at : songPosition.ms;
   const seconds = Math.max(0, Math.ceil((20000 - played) / 1000));
   if (seconds > 0) {
-    button.textContent = `${seconds} sek`;
+    button.textContent = button.classList.contains('paused') ? `Pause ${seconds} sek` : `${seconds} sek`;
     button.classList.toggle('warning', seconds <= 10);
     button.style.setProperty('--countdown-hue', String(seconds * 6));
     return;
@@ -321,7 +327,23 @@ function updateSongTimer() {
 
 function playSong() {
   const button = document.getElementById('play-song-btn');
-  if (!spotifyController || button.classList.contains('playing')) return;
+  if (!spotifyController) return;
+  if (button.classList.contains('playing')) {
+    clearInterval(songInterval);
+    spotifyController.pause();
+    const played = songPosition.running ? songPosition.ms + Date.now() - songPosition.at : songPosition.ms;
+    songPosition = { ms: played, at: Date.now(), running: false };
+    button.classList.replace('playing', 'paused');
+    updateSongTimer();
+    return;
+  }
+  if (button.classList.contains('paused')) {
+    button.classList.replace('paused', 'playing');
+    updateSongTimer();
+    songInterval = setInterval(updateSongTimer, 250);
+    spotifyController.resume();
+    return;
+  }
   button.classList.add('playing');
   songPosition = { ms: 0, at: Date.now(), running: false };
   updateSongTimer();
@@ -329,9 +351,22 @@ function playSong() {
   spotifyController.play();
 }
 
+function toggleCountdown() {
+  if (countdownPausedMs !== null) {
+    startCountdown(Date.now() + countdownPausedMs);
+    return;
+  }
+  if (countdownEndsAt <= Date.now()) return;
+  clearInterval(countdownInterval);
+  countdownPausedMs = countdownEndsAt - Date.now();
+  updateCountdown();
+  saveGame();
+}
+
 function startCountdown(endsAt = Date.now() + 60000) {
   clearInterval(countdownInterval);
   countdownEndsAt = endsAt;
+  countdownPausedMs = null;
   document.getElementById('countdown').hidden = false;
   document.getElementById('countdown-btn').textContent = 'Start på nytt';
   updateCountdown();
@@ -342,11 +377,13 @@ function startCountdown(endsAt = Date.now() + 60000) {
 }
 
 function updateCountdown() {
-  const seconds = Math.max(0, Math.ceil((countdownEndsAt - Date.now()) / 1000));
+  const paused = countdownPausedMs !== null;
+  const seconds = Math.max(0, Math.ceil((paused ? countdownPausedMs : countdownEndsAt - Date.now()) / 1000));
   const countdown = document.getElementById('countdown');
   document.getElementById('countdown-time').textContent =
     `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
-  document.getElementById('countdown-label').textContent = seconds > 0 ? 'Tid igjen' : 'Tiden er ute!';
+  document.getElementById('countdown-label').textContent = paused ? 'Pause' : seconds > 0 ? 'Tid igjen' : 'Tiden er ute!';
+  countdown.classList.toggle('paused', paused);
   countdown.style.setProperty('--elapsed', String(60 - seconds));
   countdown.style.setProperty('--countdown-hue', String(seconds * 2));
   countdown.classList.toggle('warning', seconds > 0 && seconds <= 10);
@@ -396,6 +433,7 @@ function awardPoints(teamIndex) {
 function closeModal() {
   clearInterval(countdownInterval);
   countdownEndsAt = null;
+  countdownPausedMs = null;
   clearInterval(songInterval);
   spotifyController?.pause();
   document.querySelector('.question-card').getAnimations().forEach(animation => animation.cancel());
