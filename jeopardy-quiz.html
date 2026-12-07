@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>NAV Jeopardy!</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=game-motion-1">
+<link rel="stylesheet" href="css/styles.css?v=quiz-actions-1">
 </head>
 <body>
 
@@ -57,23 +57,28 @@
       <h2 id="saved-heading">Velg quiz</h2>
       <p>Oppsettene lagres i denne nettleseren på denne maskinen.</p>
       <div class="saved-quiz-choice">
-        <label for="saved-quizzes">Velg oppsett</label>
+        <div class="saved-quiz-heading">
+          <label for="saved-quizzes">Velg oppsett</label>
+          <button type="button" id="delete-quiz" class="text-btn delete-quiz-btn" disabled>Slett oppsett</button>
+        </div>
         <select id="saved-quizzes" disabled><option value="">Ingen oppsett lagret</option></select>
       </div>
-      <div class="editor-actions">
-        <button type="button" id="load-quiz" disabled>Hent oppsett</button>
-        <button type="button" id="delete-quiz" class="delete-quiz-btn" disabled>Slett oppsett</button>
-      </div>
-      <div class="editor-actions">
-        <button type="button" id="export-quiz" class="secondary-btn" disabled>Last ned oppsett</button>
-        <button type="button" id="import-quiz" class="secondary-btn">Importer oppsett</button>
-      </div>
-      <input type="file" id="quiz-file" accept=".json,application/json" hidden>
-      <p id="quiz-transfer-status" role="status"></p>
+      <button type="button" id="load-quiz" disabled>Hent oppsett</button>
       <div class="editor-actions">
         <button type="button" id="new-quiz" class="secondary-btn">Lag en ny quiz</button>
         <button type="button" id="edit-quiz" class="secondary-btn" hidden>Rediger quiz</button>
       </div>
+      <div class="quiz-transfer-actions">
+        <button type="button" id="export-quiz" class="text-btn" disabled>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"></path></svg>
+          Last ned oppsett
+        </button>
+        <button type="button" id="import-quiz" class="text-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 17v4h16v-4"></path></svg>
+          Importer oppsett
+        </button>
+      </div>
+      <input type="file" id="quiz-file" accept=".json,application/json" hidden>
       <div id="quiz-status" class="quiz-status" data-state="empty" role="status">
         <span class="quiz-status-icon" aria-hidden="true"></span>
         <div>
@@ -163,7 +168,7 @@
 </div>
 
 <script src="js/questions.js"></script>
-<script src="js/editor.js?v=save-feedback-1"></script>
+<script src="js/editor.js?v=quiz-actions-1"></script>
 <script src="js/app.js?v=game-motion-1"></script>
 <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
 

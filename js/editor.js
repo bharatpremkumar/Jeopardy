@@ -7,6 +7,8 @@ let quizDraft = {
 };
 let savedQuizzes = [];
 let selectedCategoryIndex = 0;
+const exportQuizMarkup = document.getElementById('export-quiz').innerHTML;
+const importQuizMarkup = document.getElementById('import-quiz').innerHTML;
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, character => ({
@@ -77,10 +79,16 @@ function applyQuiz(quiz) {
   quizSettings = { name: quiz.name, answerSeconds: quiz.answerSeconds };
   categories.splice(0, categories.length, ...JSON.parse(JSON.stringify(quiz.categories)));
   quizSelected = true;
-  document.getElementById('selected-quiz').textContent = `Valgt quiz: ${quiz.name}`;
-  document.getElementById('quiz-status').dataset.state = 'ready';
-  document.getElementById('quiz-status-description').textContent = 'Legg til lagene under. Start spillet når alle er klare.';
+  renderQuizStatus();
   document.getElementById('edit-quiz').hidden = false;
+}
+
+function renderQuizStatus(title, description) {
+  document.getElementById('selected-quiz').textContent = title ??
+    (quizSelected ? `Valgt quiz: ${quizSettings.name}` : 'Ingen quiz valgt');
+  document.getElementById('quiz-status-description').textContent = description ??
+    (quizSelected ? 'Legg til lagene under. Start spillet når alle er klare.' : 'Hent et lagret oppsett, eller lag en ny quiz.');
+  document.getElementById('quiz-status').dataset.state = title || quizSelected ? 'ready' : 'empty';
 }
 
 function renderQuizEditor() {
@@ -153,6 +161,7 @@ function renderSavedQuizzes(selectedName = '') {
   document.getElementById('delete-quiz').disabled = !select.value;
   document.getElementById('delete-quiz').textContent = 'Slett oppsett';
   document.getElementById('export-quiz').disabled = !select.value;
+  document.getElementById('export-quiz').innerHTML = exportQuizMarkup;
 }
 
 document.getElementById('saved-quizzes').addEventListener('change', event => {
@@ -161,17 +170,32 @@ document.getElementById('saved-quizzes').addEventListener('change', event => {
   document.getElementById('delete-quiz').disabled = !event.target.value;
   document.getElementById('delete-quiz').textContent = 'Slett oppsett';
   document.getElementById('export-quiz').disabled = !event.target.value;
-  document.getElementById('quiz-transfer-status').textContent = '';
+  document.getElementById('export-quiz').innerHTML = exportQuizMarkup;
+  renderQuizStatus();
   document.getElementById('quiz-picker-error').textContent = '';
   document.getElementById('quiz-picker-status').textContent = '';
 });
 
-document.getElementById('export-quiz').addEventListener('click', () => {
+document.getElementById('export-quiz').addEventListener('click', async () => {
   const saved = savedQuizzes.find(quiz => quiz.name === document.getElementById('saved-quizzes').value);
   if (!saved || quizBusy) return;
+  const button = document.getElementById('export-quiz');
+  const controls = ['load-quiz', 'saved-quizzes', 'delete-quiz', 'new-quiz', 'edit-quiz', 'export-quiz', 'import-quiz'].map(id => {
+    const element = document.getElementById(id);
+    return { element, disabled: element.disabled };
+  });
+  let downloaded = false;
+  quizBusy = true;
+  controls.forEach(({ element }) => { element.disabled = true; });
+  renderTeamList();
+  button.setAttribute('aria-busy', 'true');
+  button.innerHTML = '<span class="button-spinner" aria-hidden="true"></span>Klargjør nedlasting';
   document.getElementById('quiz-picker-error').textContent = '';
-  document.getElementById('quiz-transfer-status').textContent = '';
+  renderQuizStatus();
   try {
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      await button.animate([{ opacity: 0.6 }, { opacity: 1 }], { duration: 300 }).finished;
+    }
     const quiz = validateQuiz(saved);
     const blob = new Blob([JSON.stringify(quiz, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -181,13 +205,20 @@ document.getElementById('export-quiz').addEventListener('click', () => {
     document.body.append(link);
     try {
       link.click();
-      document.getElementById('quiz-transfer-status').textContent = 'Nedlastingen er startet. Filen inneholder quizoppsettet, uten lag og poengsummer.';
+      downloaded = true;
+      renderQuizStatus('Nedlastingen er startet', 'Du kan importere oppsettet på en annen PC.');
     } finally {
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
   } catch {
     document.getElementById('quiz-picker-error').textContent = 'Kunne ikke laste ned oppsettet. Prøv igjen.';
+  } finally {
+    quizBusy = false;
+    controls.forEach(({ element, disabled }) => { element.disabled = disabled; });
+    button.removeAttribute('aria-busy');
+    button.innerHTML = downloaded ? '<span aria-hidden="true">✓</span> Nedlasting startet' : exportQuizMarkup;
+    renderTeamList();
   }
 });
 
@@ -212,7 +243,7 @@ document.getElementById('quiz-file').addEventListener('change', async event => {
   button.innerHTML = '<span class="button-spinner" aria-hidden="true"></span>Importerer oppsett';
   document.getElementById('quiz-picker-error').textContent = '';
   document.getElementById('quiz-picker-status').textContent = '';
-  document.getElementById('quiz-transfer-status').textContent = '';
+  renderQuizStatus();
   try {
     const quiz = validateQuiz(JSON.parse(await file.text()));
     if (savedQuizzes.some(saved => saved.name === quiz.name) &&
@@ -221,7 +252,7 @@ document.getElementById('quiz-file').addEventListener('change', async event => {
     localStorage.setItem('jeopardy-quizzes', JSON.stringify(next));
     savedQuizzes = next;
     selectedName = quiz.name;
-    document.getElementById('quiz-transfer-status').textContent = `Oppsettet «${quiz.name}» er importert og lagret i denne nettleseren. Velg «Hent oppsett» for å bruke det.`;
+    renderQuizStatus('Oppsettet er importert', 'Velg «Hent oppsett» for å bruke det.');
   } catch (error) {
     document.getElementById('quiz-picker-error').textContent = error instanceof SyntaxError
       ? 'Filen inneholder ikke gyldig JSON. Velg en JSON-fil som er lastet ned fra quizappen.'
@@ -232,7 +263,7 @@ document.getElementById('quiz-file').addEventListener('change', async event => {
     renderSavedQuizzes(selectedName);
     renderTeamList();
     button.removeAttribute('aria-busy');
-    button.textContent = 'Importer oppsett';
+    button.innerHTML = importQuizMarkup;
     button.focus();
   }
 });
@@ -345,6 +376,7 @@ document.getElementById('load-quiz').addEventListener('click', async () => {
   button.innerHTML = '<span class="button-spinner" aria-hidden="true"></span>Henter oppsett';
   document.getElementById('quiz-picker-error').textContent = '';
   document.getElementById('quiz-picker-status').textContent = 'Henter oppsett.';
+  renderQuizStatus();
   try {
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       await button.animate([{ opacity: 0.6 }, { opacity: 1 }], { duration: 300 }).finished;
@@ -384,6 +416,7 @@ document.getElementById('delete-quiz').addEventListener('click', async () => {
   button.innerHTML = '<span class="button-spinner" aria-hidden="true"></span>Sletter oppsett';
   document.getElementById('quiz-picker-error').textContent = '';
   document.getElementById('quiz-picker-status').textContent = 'Sletter oppsett.';
+  renderQuizStatus();
   try {
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       await button.animate([{ opacity: 0.6 }, { opacity: 1 }], { duration: 300 }).finished;

@@ -269,6 +269,24 @@ body {
   max-width: none;
 }
 
+.saved-quiz-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.saved-quiz-choice .saved-quiz-heading label {
+  margin: 0;
+}
+
+.quiz-transfer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+
 .quiz-picker .editor-actions {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -490,16 +508,42 @@ body {
   cursor: pointer;
 }
 
-.quiz-picker .delete-quiz-btn {
-  border: 1px solid rgba(255,107,107,0.4);
-  background: rgba(255,107,107,0.1);
-  color: var(--wrong);
-}
-
 .quiz-picker .secondary-btn {
   border: 1px solid rgba(255,255,255,0.2);
   background: rgba(255,255,255,0.04);
   color: var(--white);
+}
+
+.quiz-picker select {
+  background: rgba(255,255,255,0.04);
+  color-scheme: dark;
+}
+
+.quiz-picker .text-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border: none;
+  background: none;
+  color: rgba(255,255,255,0.85);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.quiz-picker .delete-quiz-btn {
+  color: var(--wrong);
+}
+
+.quiz-picker .text-btn svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.quiz-picker .text-btn:hover:not(:disabled) {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 .quiz-picker button:hover:not(:disabled) {
