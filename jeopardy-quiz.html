@@ -15,13 +15,13 @@
     <div class="editor-toolbar">
       <button type="button" id="back-to-start">Tilbake til start</button>
       <div class="editor-actions">
-        <button type="button" id="save-quiz">Lagre oppsett</button>
+        <button type="button" id="save-quiz">Lagre quiz</button>
         <button type="submit">Gå videre til lag</button>
       </div>
       <p id="editor-status" class="quiz-status" data-state="ready" role="status"></p>
     </div>
     <section aria-labelledby="quiz-settings-heading">
-      <h2 id="quiz-settings-heading">Quizoppsett</h2>
+      <h2 id="quiz-settings-heading">Quizinnstillinger</h2>
       <div class="editor-fields">
         <label for="quiz-name">Navn på quizen
           <input id="quiz-name" required maxlength="100">
@@ -40,7 +40,7 @@
       <div id="category-editor"></div>
     </div>
     <p id="editor-error" class="team-error" role="alert"></p>
-    <p>Lagrer du med samme navn, erstattes det tidligere oppsettet.</p>
+    <p>Lagrer du med samme navn, erstattes den tidligere quizen.</p>
   </form>
 </main>
 
@@ -55,15 +55,15 @@
   <div class="setup-box">
     <section class="quiz-picker" aria-labelledby="saved-heading">
       <h2 id="saved-heading">Velg quiz</h2>
-      <p>Oppsettene lagres i denne nettleseren på denne maskinen.</p>
+      <p>Quizene lagres i denne nettleseren på denne maskinen.</p>
       <div class="saved-quiz-choice">
         <div class="saved-quiz-heading">
-          <label for="saved-quizzes">Velg oppsett</label>
-          <button type="button" id="delete-quiz" class="text-btn delete-quiz-btn" disabled>Slett oppsett</button>
+          <label for="saved-quizzes">Lagrede quizer</label>
+          <button type="button" id="delete-quiz" class="text-btn delete-quiz-btn" disabled>Slett quiz</button>
         </div>
-        <select id="saved-quizzes" disabled><option value="">Ingen oppsett lagret</option></select>
+        <select id="saved-quizzes" disabled><option value="">Ingen quizer lagret</option></select>
       </div>
-      <button type="button" id="load-quiz" disabled>Hent oppsett</button>
+      <button type="button" id="load-quiz" disabled>Hent quiz</button>
       <div class="editor-actions">
         <button type="button" id="new-quiz" class="secondary-btn">Lag en ny quiz</button>
         <button type="button" id="edit-quiz" class="secondary-btn" hidden>Rediger quiz</button>
@@ -71,11 +71,11 @@
       <div class="quiz-transfer-actions">
         <button type="button" id="export-quiz" class="text-btn" disabled>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"></path></svg>
-          Last ned oppsett
+          Last ned quiz
         </button>
         <button type="button" id="import-quiz" class="text-btn">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4m-5 5 5-5 5 5M4 17v4h16v-4"></path></svg>
-          Importer oppsett
+          Importer quiz
         </button>
       </div>
       <input type="file" id="quiz-file" accept=".json,application/json" hidden>
@@ -83,7 +83,7 @@
         <span class="quiz-status-icon" aria-hidden="true"></span>
         <div>
           <p id="selected-quiz" class="quiz-status-title">Ingen quiz valgt</p>
-          <p id="quiz-status-description">Hent et lagret oppsett, eller lag en ny quiz.</p>
+          <p id="quiz-status-description">Hent en lagret quiz, eller lag en ny quiz.</p>
         </div>
       </div>
       <p id="quiz-picker-error" class="team-error" role="alert"></p>
@@ -107,7 +107,7 @@
       <li>Hver runde:
         <ul>
           <li>Et lag velger en spørsmålskategori og en poengsum.</li>
-          <li>Laget får <strong>svartiden som er valgt i quizoppsettet</strong>.</li>
+          <li>Laget får <strong>svartiden som er valgt for quizen</strong>.</li>
           <li>Ved feil svar får <strong>neste lag samme svartid</strong> til å svare på spørsmålet. Start nedtellingen på nytt.</li>
           <li>Dette fortsetter til et lag svarer riktig, eller alle lag har prøvd. Hvis ingen svarer riktig, får <strong>ingen poeng</strong>.</li>
         </ul>
@@ -168,7 +168,7 @@
 </div>
 
 <script src="js/questions.js"></script>
-<script src="js/editor.js?v=quiz-actions-1"></script>
+<script src="js/editor.js?v=quiz-status-2"></script>
 <script src="js/app.js?v=game-motion-1"></script>
 <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
 
