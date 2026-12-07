@@ -296,17 +296,37 @@ document.getElementById('column-count').addEventListener('change', event => {
   renderQuizEditor();
 });
 
-document.getElementById('save-quiz').addEventListener('click', () => {
+document.getElementById('save-quiz').addEventListener('click', async () => {
+  const button = document.getElementById('save-quiz');
+  if (quizBusy || button.disabled) return;
+  document.getElementById('editor-error').textContent = '';
+  document.getElementById('editor-status').textContent = '';
   const quiz = readQuizEditor();
   if (!quiz) return;
   const next = savedQuizzes.filter(saved => saved.name !== quiz.name).concat(quiz);
+  const controls = [...document.getElementById('quiz-editor').querySelectorAll('button, input, textarea, select')].map(element => ({
+    element, disabled: element.disabled
+  }));
+  quizBusy = true;
+  controls.forEach(({ element }) => { element.disabled = true; });
+  button.setAttribute('aria-busy', 'true');
+  button.innerHTML = '<span class="button-spinner" aria-hidden="true"></span>Lagrer oppsett';
   try {
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      await button.animate([{ opacity: 0.6 }, { opacity: 1 }], { duration: 300 }).finished;
+    }
     localStorage.setItem('jeopardy-quizzes', JSON.stringify(next));
     savedQuizzes = next;
     renderSavedQuizzes(quiz.name);
-    document.getElementById('editor-status').textContent = 'Oppsettet er lagret i denne nettleseren.';
+    document.getElementById('editor-status').textContent = '✓ Oppsettet er klart og lagret i denne nettleseren. Du kan gå videre til lag, eller laste ned oppsettet fra startsiden.';
   } catch {
     document.getElementById('editor-error').textContent = 'Kunne ikke lagre oppsettet. Sjekk om nettleseren tillater lokal lagring og har ledig plass.';
+  } finally {
+    quizBusy = false;
+    controls.forEach(({ element, disabled }) => { element.disabled = disabled; });
+    button.removeAttribute('aria-busy');
+    button.textContent = 'Lagre oppsett';
+    renderTeamList();
   }
 });
 

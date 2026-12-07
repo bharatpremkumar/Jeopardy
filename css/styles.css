@@ -296,6 +296,17 @@ body {
   background: rgba(34,197,94,0.1);
 }
 
+#editor-status {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--status-color);
+  overflow-wrap: anywhere;
+}
+
+#editor-status:empty {
+  display: none;
+}
+
 .quiz-status-icon {
   display: grid;
   place-items: center;
@@ -386,7 +397,7 @@ body {
   animation: quiz-loading-spin 0.8s linear infinite;
 }
 
-.quiz-picker button:disabled[aria-busy="true"] {
+:is(.quiz-picker, .editor-box) button:disabled[aria-busy="true"] {
   opacity: 1;
   cursor: progress;
 }
