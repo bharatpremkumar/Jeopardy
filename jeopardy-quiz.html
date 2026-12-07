@@ -65,6 +65,12 @@
         <button type="button" id="delete-quiz" class="delete-quiz-btn" disabled>Slett oppsett</button>
       </div>
       <div class="editor-actions">
+        <button type="button" id="export-quiz" class="secondary-btn" disabled>Last ned oppsett</button>
+        <button type="button" id="import-quiz" class="secondary-btn">Importer oppsett</button>
+      </div>
+      <input type="file" id="quiz-file" accept=".json,application/json" hidden>
+      <p id="quiz-transfer-status" role="status"></p>
+      <div class="editor-actions">
         <button type="button" id="new-quiz" class="secondary-btn">Lag en ny quiz</button>
         <button type="button" id="edit-quiz" class="secondary-btn" hidden>Rediger quiz</button>
       </div>
