@@ -18,7 +18,7 @@ let questionsLeft = categories.reduce((total, category) =>
 
 function saveGame() {
   const modal = document.getElementById('modal');
-  const activeQuestion = modal.classList.contains('active') ? {
+  const activeQuestion = modal.classList.contains('active') && !modal.classList.contains('closing') ? {
     col: Number(modal.dataset.col),
     row: Number(modal.dataset.row),
     revealed: document.getElementById('modal-answer').style.display !== 'none',
@@ -91,12 +91,12 @@ function restoreGame() {
         !usedQuestions.has(`${active.col}-${active.row}`)) {
       openQuestion(active.col, active.row, false);
       if (Number.isSafeInteger(active.countdownPausedMs) && active.countdownPausedMs > 0) {
-        startCountdown(Date.now() + active.countdownPausedMs);
+        startCountdown(Date.now() + active.countdownPausedMs, false);
         toggleCountdown();
       } else if (Number.isSafeInteger(active.countdownEndsAt) && active.countdownEndsAt > 0) {
-        startCountdown(active.countdownEndsAt);
+        startCountdown(active.countdownEndsAt, false);
       }
-      if (active.revealed) revealAnswer();
+      if (active.revealed) revealAnswer(false);
     }
   } catch (error) {
     console.warn('Kunne ikke hente lagret spill fra nettleseren.', error);
@@ -263,6 +263,7 @@ function renderBoard() {
 }
 
 function openQuestion(col, row, animate = true) {
+  if (document.getElementById('modal').classList.contains('active')) return;
   const cell = document.getElementById(`cell-${col}-${row}`);
   if (cell.classList.contains('used')) return;
   const cat = categories[col];
@@ -358,7 +359,13 @@ function updateSongTimer() {
 
 function playSong() {
   const button = document.getElementById('play-song-btn');
-  if (!spotifyController) return;
+  if (!spotifyController || document.getElementById('modal').classList.contains('closing')) return;
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    button.animate([
+      { transform: 'scale(0.96)' },
+      { transform: 'scale(1)' }
+    ], { duration: 180, easing: 'ease-out' });
+  }
   if (button.classList.contains('playing')) {
     clearInterval(songInterval);
     spotifyController.pause();
@@ -384,6 +391,7 @@ function playSong() {
 }
 
 function toggleCountdown() {
+  if (document.getElementById('modal').classList.contains('closing')) return;
   if (countdownPausedMs !== null) {
     startCountdown(Date.now() + countdownPausedMs);
     return;
@@ -395,7 +403,8 @@ function toggleCountdown() {
   saveGame();
 }
 
-function startCountdown(endsAt = Date.now() + countdownDurationSeconds * 1000) {
+function startCountdown(endsAt = Date.now() + countdownDurationSeconds * 1000, animate = true) {
+  if (document.getElementById('modal').classList.contains('closing')) return;
   clearInterval(countdownInterval);
   countdownEndsAt = endsAt;
   countdownPausedMs = null;
@@ -404,6 +413,12 @@ function startCountdown(endsAt = Date.now() + countdownDurationSeconds * 1000) {
   updateCountdown();
   if (countdownEndsAt > Date.now()) {
     countdownInterval = setInterval(updateCountdown, 250);
+  }
+  if (animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    document.getElementById('countdown').animate([
+      { opacity: 0, transform: 'translateY(6px) scale(0.96)' },
+      { opacity: 1, transform: 'translateY(0) scale(1)' }
+    ], { duration: 220, easing: 'ease-out' });
   }
   saveGame();
 }
@@ -415,6 +430,8 @@ function updateCountdown() {
   document.getElementById('countdown-time').textContent =
     `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
   document.getElementById('countdown-label').textContent = paused ? 'Pause' : seconds > 0 ? 'Tid igjen' : 'Tiden er ute!';
+  document.getElementById('countdown-hint').textContent = paused
+    ? 'Trykk for å fortsette' : seconds > 0 ? 'Trykk for å pause' : '';
   countdown.classList.toggle('paused', paused);
   countdown.style.setProperty('--elapsed', String(60 * (1 - Math.min(seconds / countdownDurationSeconds, 1))));
   countdown.style.setProperty('--countdown-hue', String(Math.min(seconds / countdownDurationSeconds, 1) * 120));
@@ -423,7 +440,8 @@ function updateCountdown() {
   if (seconds === 0) clearInterval(countdownInterval);
 }
 
-function revealAnswer() {
+function revealAnswer(animate = true) {
+  if (document.getElementById('modal').classList.contains('closing')) return;
   document.getElementById('modal-answer').style.display = 'block';
   document.getElementById('reveal-btn').style.display = 'none';
   const award = document.getElementById('team-award');
@@ -431,11 +449,20 @@ function revealAnswer() {
   award.innerHTML = teams.map((t, i) =>
     `<button class="award-btn" onclick="awardPoints(${i})">${escapeHtml(t.name)}</button>`
   ).join('') + `<button class="award-btn no-one" onclick="awardPoints(-1)">Ingen riktig</button>`;
+  if (animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    [document.getElementById('modal-answer'), award].forEach(element => {
+      element.animate([
+        { opacity: 0, transform: 'translateY(8px)' },
+        { opacity: 1, transform: 'translateY(0)' }
+      ], { duration: 240, easing: 'ease-out' });
+    });
+  }
   saveGame();
 }
 
-function awardPoints(teamIndex) {
+async function awardPoints(teamIndex) {
   const modal = document.getElementById('modal');
+  if (!modal.classList.contains('active') || modal.classList.contains('closing')) return;
   const col = parseInt(modal.dataset.col);
   const row = parseInt(modal.dataset.row);
   const key = `${col}-${row}`;
@@ -451,27 +478,62 @@ function awardPoints(teamIndex) {
   usedQuestions.add(key);
   questionsLeft--;
 
-  closeModal();
+  const closing = closeModal();
   renderScoreboard();
 
   updateTurn();
   saveGame();
 
-  if (questionsLeft === 0) {
-    setTimeout(showWinner, 600);
+  await closing;
+  if (questionsLeft === 0 && !gameFinished) {
+    showWinner();
   }
 }
 
-function closeModal() {
+async function closeModal(animate = true) {
+  const modal = document.getElementById('modal');
+  if (animate && modal.classList.contains('closing')) return;
+  const card = document.querySelector('.question-card');
+  const cell = document.querySelector('.cell.open');
+  const style = getComputedStyle(card);
+  const start = {
+    left: style.left, top: style.top, width: style.width, height: style.height,
+    transform: style.transform
+  };
   clearInterval(countdownInterval);
   countdownEndsAt = null;
   countdownPausedMs = null;
   clearInterval(songInterval);
   spotifyController?.pause();
-  document.querySelector('.question-card').getAnimations().forEach(animation => animation.cancel());
-  document.querySelector('.cell.open')?.classList.remove('open');
-  document.getElementById('modal').classList.remove('active');
-  saveGame();
+  card.getAnimations().forEach(animation => animation.cancel());
+  try {
+    if (animate && cell && modal.classList.contains('active') &&
+        !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      modal.classList.add('closing');
+      modal.inert = true;
+      saveGame();
+      const target = cell.getBoundingClientRect();
+      const overlay = modal.getBoundingClientRect();
+      document.getElementById('question-front').textContent = cell.classList.contains('used') ? '' : categories[modal.dataset.col].questions[modal.dataset.row].points;
+      await card.animate([
+        start,
+        {
+          left: `${target.left - overlay.left}px`,
+          top: `${target.top - overlay.top}px`,
+          width: `${target.width}px`,
+          height: `${target.height}px`,
+          transform: 'rotateY(0deg)'
+        }
+      ], { duration: 320, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' }).finished;
+    }
+  } catch {
+  } finally {
+    cell?.classList.remove('open');
+    modal.classList.remove('active', 'closing');
+    modal.inert = false;
+    saveGame();
+    if (animate && cell && !gameFinished) cell.focus();
+  }
 }
 
 function endGame() {
@@ -482,7 +544,7 @@ function endGame() {
 
 function showWinner() {
   gameFinished = true;
-  closeModal();
+  closeModal(false);
   document.getElementById('game-screen').classList.remove('active');
   document.getElementById('winner-screen').classList.add('active');
   const sorted = [...teams].sort((a, b) => b.score - a.score);
