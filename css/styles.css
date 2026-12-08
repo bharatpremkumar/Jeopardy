@@ -174,13 +174,23 @@ body {
 }
 
 #editor-screen {
+  --bg: #0b0e16;
+  --card-bg: #1b2233;
+  --gold: #f3ca67;
+  --gold-light: #ffe3a3;
+  --white: #eef2f8;
+  --editor-border: #64748b;
   gap: 24px;
   padding: 40px 20px;
+  background: var(--bg);
 }
 
-#editor-screen h1,
-.editor-box h2 {
+#editor-screen h1 {
   color: var(--gold);
+}
+
+.editor-box h2 {
+  color: var(--white);
 }
 
 .editor-box {
@@ -218,16 +228,22 @@ body {
 
 .editor-box .category-navigation button {
   width: 100%;
-  border: 1px solid rgba(255,255,255,0.2);
-  background: rgba(255,255,255,0.04);
+  border: 1px solid var(--editor-border);
+  background: #111522;
   color: var(--white);
   text-align: left;
   overflow-wrap: anywhere;
 }
 
 .category-navigation button[aria-pressed="true"] {
-  background: var(--gold);
-  color: #000;
+  border-color: var(--gold);
+  background: rgba(243,202,103,0.12);
+  color: var(--gold);
+}
+
+.editor-box .category-navigation button:hover:not(:disabled):not([aria-pressed="true"]) {
+  border-color: #9aa8be;
+  background: #20293b;
 }
 
 @media (max-width: 699px) {
@@ -468,6 +484,42 @@ body {
   font: inherit;
 }
 
+.editor-box :is(input, textarea) {
+  border-color: var(--editor-border);
+  color-scheme: dark;
+}
+
+.editor-box :is(input, textarea)::placeholder {
+  color: #aeb9ca;
+  opacity: 1;
+}
+
+.editor-box :is(input, textarea):hover:not(:disabled) {
+  border-color: #9aa8be;
+}
+
+.editor-box :is(input, textarea):focus-visible {
+  border-color: var(--gold);
+}
+
+.editor-box input::file-selector-button {
+  border: 1px solid var(--editor-border);
+  border-radius: 4px;
+  background: #28334a;
+  color: var(--white);
+  cursor: pointer;
+}
+
+.editor-box section {
+  border-color: #354158;
+  background: #111522;
+}
+
+.editor-box :is(.song-editor, .media-editor) {
+  border-color: #46536b;
+  background: #151c2b;
+}
+
 .editor-box textarea {
   resize: vertical;
 }
@@ -514,6 +566,15 @@ body {
   background: rgba(255,255,255,0.04);
   color: var(--white);
   transition: background-color 160ms ease, border-color 160ms ease, transform 100ms ease;
+}
+
+.editor-box .secondary-btn {
+  border-color: var(--editor-border);
+  background: #1b2233;
+}
+
+.editor-toolbar #save-quiz:hover:not(:disabled) {
+  background: var(--gold-light);
 }
 
 :is(.quiz-picker, .editor-box) .secondary-btn:is(:hover, :focus-visible):not(:disabled) {
