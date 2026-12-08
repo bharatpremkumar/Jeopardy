@@ -1075,8 +1075,9 @@ body {
 
 .question-media img {
   display: block;
+  width: 100%;
+  height: var(--media-height, auto);
   max-width: 100%;
-  max-height: min(50dvh, var(--media-height, 50dvh));
   margin: 0 auto;
   border-radius: 10px;
   object-fit: contain;
@@ -1092,9 +1093,13 @@ body {
   background: var(--bg);
 }
 
+#question-image,
+#question-map {
+  max-width: none;
+}
+
 #question-map {
   position: relative;
-  max-width: none;
 }
 
 #question-map::after {

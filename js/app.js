@@ -437,6 +437,8 @@ function fitQuestionMedia(scroll = false) {
   if (!media.length) return;
   const modal = document.querySelector('.modal');
   const controls = document.getElementById('question-media-actions');
+  const imageOnly = media.length === 1 && media[0].id === 'question-image';
+  const anchor = imageOnly ? document.getElementById('modal-question') : controls;
   const outerHeight = element => {
     const style = getComputedStyle(element);
     return style.display === 'none' ? 0 :
@@ -444,16 +446,17 @@ function fitQuestionMedia(scroll = false) {
   };
   const reserved = [controls, document.getElementById('countdown-controls'),
     document.getElementById('modal-answer'), document.getElementById('reveal-btn'),
-    document.getElementById('team-award')].reduce((height, element) => height + outerHeight(element), 32);
+    document.getElementById('team-award')].reduce((height, element) => height + outerHeight(element),
+      32 + (imageOnly ? outerHeight(anchor) : 0));
   const margins = media.reduce((height, element) => height + outerHeight(element) - element.offsetHeight, 0);
-  const available = Math.max(160, (modal.clientHeight - reserved - margins) / media.length);
+  const available = Math.max(imageOnly ? 80 : 160, (modal.clientHeight - reserved - margins) / media.length);
   media.forEach(container => container.style.setProperty('--media-height', `${available}px`));
   const last = Array.from(modal.children).filter(element => getComputedStyle(element).display !== 'none').at(-1);
-  const contentHeight = last.getBoundingClientRect().bottom - controls.getBoundingClientRect().top;
+  const contentHeight = last.getBoundingClientRect().bottom - anchor.getBoundingClientRect().top;
   modal.style.setProperty('--media-scroll-space', `${Math.max(0, modal.clientHeight - contentHeight - 16)}px`);
   if (scroll) {
     modal.scrollTo({
-      top: modal.scrollTop + controls.getBoundingClientRect().top - modal.getBoundingClientRect().top - 16,
+      top: modal.scrollTop + anchor.getBoundingClientRect().top - modal.getBoundingClientRect().top - 16,
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
     });
   }
