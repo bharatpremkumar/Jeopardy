@@ -432,7 +432,8 @@ body {
 }
 
 .editor-box section,
-.song-editor {
+.song-editor,
+.media-editor {
   min-width: 0;
   padding: 20px;
   border: 1px solid rgba(255,255,255,0.2);
@@ -508,29 +509,29 @@ body {
   cursor: pointer;
 }
 
-.quiz-picker .secondary-btn {
+:is(.quiz-picker, .editor-box) .secondary-btn {
   border: 1px solid rgba(255,255,255,0.2);
   background: rgba(255,255,255,0.04);
   color: var(--white);
   transition: background-color 160ms ease, border-color 160ms ease, transform 100ms ease;
 }
 
-.quiz-picker .secondary-btn:is(:hover, :focus-visible):not(:disabled) {
+:is(.quiz-picker, .editor-box) .secondary-btn:is(:hover, :focus-visible):not(:disabled) {
   border-color: rgba(255,255,255,0.5);
   background: rgba(255,255,255,0.1);
 }
 
-.quiz-picker .secondary-btn:active:not(:disabled) {
+:is(.quiz-picker, .editor-box) .secondary-btn:active:not(:disabled) {
   background: rgba(255,255,255,0.16);
   transform: scale(0.98);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .quiz-picker .secondary-btn {
+  :is(.quiz-picker, .editor-box) .secondary-btn {
     transition: none;
   }
 
-  .quiz-picker .secondary-btn:active:not(:disabled) {
+  :is(.quiz-picker, .editor-box) .secondary-btn:active:not(:disabled) {
     transform: none;
   }
 }
@@ -592,8 +593,53 @@ body {
   margin-bottom: 12px;
 }
 
-.song-editor legend {
+.song-editor legend,
+.media-editor legend {
   padding: 0 8px;
+}
+
+.media-editor {
+  margin-top: 16px;
+}
+
+.media-help,
+.media-status {
+  font-size: 0.95rem;
+  line-height: 1.5;
+  color: rgba(255,255,255,0.85);
+}
+
+.media-status {
+  margin-top: 12px;
+}
+
+.media-status:empty {
+  display: none;
+}
+
+.media-status[data-state="error"] {
+  color: var(--wrong);
+}
+
+.editor-image-preview {
+  max-width: 100%;
+  max-height: 200px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+}
+
+.storage-error {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 200;
+  width: min(600px, calc(100% - 24px));
+  padding: 12px 16px;
+  border: 1px solid var(--wrong);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--white);
 }
 
 :is(.editor-box, .quiz-picker) :focus-visible {
@@ -903,6 +949,66 @@ body {
   background: rgba(215,162,58,0.1);
   border-radius: 10px;
   border: 1px solid rgba(215,162,58,0.3);
+}
+
+.question-media-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.question-media-actions[hidden] {
+  display: none;
+}
+
+.question-media-actions .countdown-btn {
+  background: rgba(0,0,0,0.25);
+  color: var(--white);
+  border: 1px solid rgba(255,255,255,0.5);
+}
+
+.question-media-actions .countdown-btn[hidden] {
+  display: none;
+}
+
+.question-media-actions .countdown-btn:focus-visible {
+  outline: 2px solid var(--gold-light);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .question-media-actions .countdown-btn,
+  .question-media-actions .countdown-btn:hover {
+    transition: none;
+    transform: none;
+  }
+}
+
+.question-media {
+  width: 100%;
+  max-width: 960px;
+  flex-shrink: 0;
+  margin-bottom: 24px;
+}
+
+.question-media img {
+  display: block;
+  max-width: 100%;
+  max-height: 50dvh;
+  margin: 0 auto;
+  border-radius: 10px;
+  object-fit: contain;
+}
+
+.question-media iframe {
+  display: block;
+  width: 100%;
+  height: clamp(240px, 45dvh, 500px);
+  border: 0;
+  border-radius: 10px;
+  background: var(--bg);
 }
 
 .countdown-controls {

@@ -5,9 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Quiz</title>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=button-feedback-1">
+<link rel="stylesheet" href="css/styles.css?v=question-media-1">
 </head>
 <body>
+
+<p id="game-storage-error" class="storage-error" role="alert" hidden></p>
 
 <main id="editor-screen" class="screen">
   <h1>Lag din egen quiz</h1>
@@ -136,6 +138,12 @@
       <div class="category-label" id="modal-category"></div>
       <div class="points-label" id="modal-points"></div>
       <div class="question-text" id="modal-question"></div>
+      <div class="question-media-actions" id="question-media-actions" hidden>
+        <button type="button" class="countdown-btn" id="show-image-btn" onclick="toggleQuestionMedia('image')" aria-expanded="false" aria-controls="question-image" hidden>Vis bilde</button>
+        <button type="button" class="countdown-btn" id="show-map-btn" onclick="toggleQuestionMedia('map')" aria-expanded="false" aria-controls="question-map" hidden>Vis område</button>
+      </div>
+      <div class="question-media" id="question-image" hidden></div>
+      <div class="question-media" id="question-map" hidden></div>
       <div class="countdown-controls">
         <button type="button" class="countdown-btn" id="play-song-btn" onclick="playSong()" hidden>Spill av sangen</button>
         <button type="button" class="countdown-btn" id="countdown-btn" onclick="startCountdown()">Start nedtelling</button>
@@ -168,8 +176,8 @@
 </div>
 
 <script src="js/questions.js"></script>
-<script src="js/editor.js?v=quiz-status-2"></script>
-<script src="js/app.js?v=game-motion-1"></script>
+<script src="js/editor.js?v=question-media-1"></script>
+<script src="js/app.js?v=question-media-1"></script>
 <script src="https://open.spotify.com/embed/iframe-api/v1" async></script>
 
 </body>

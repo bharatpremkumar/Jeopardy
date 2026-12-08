@@ -22,6 +22,8 @@ function saveGame() {
     col: Number(modal.dataset.col),
     row: Number(modal.dataset.row),
     revealed: document.getElementById('modal-answer').style.display !== 'none',
+    imageVisible: !document.getElementById('question-image').hidden,
+    mapVisible: !document.getElementById('question-map').hidden,
     countdownEndsAt,
     countdownPausedMs
   } : null;
@@ -37,8 +39,12 @@ function saveGame() {
       usedQuestions: [...usedQuestions],
       activeQuestion
     }));
+    document.getElementById('game-storage-error').hidden = true;
   } catch (error) {
     console.warn('Kunne ikke lagre spillet i nettleseren.', error);
+    const warning = document.getElementById('game-storage-error');
+    warning.textContent = 'Endringene kunne ikke lagres. Nettleserlagringen er full eller utilgjengelig. Ikke last siden på nytt.';
+    warning.hidden = false;
   }
 }
 
@@ -90,6 +96,8 @@ function restoreGame() {
         categories[active.col]?.questions[active.row]?.q &&
         !usedQuestions.has(`${active.col}-${active.row}`)) {
       openQuestion(active.col, active.row, false);
+      if (active.imageVisible === true) toggleQuestionMedia('image', false);
+      if (active.mapVisible === true) toggleQuestionMedia('map', false);
       if (Number.isSafeInteger(active.countdownPausedMs) && active.countdownPausedMs > 0) {
         startCountdown(Date.now() + active.countdownPausedMs, false);
         toggleCountdown();
@@ -281,6 +289,17 @@ function openQuestion(col, row, animate = true) {
   document.getElementById('modal-question').textContent = q.spotify ? `🎧\n${q.q}` : q.q;
   document.getElementById('modal-answer').textContent = q.a;
   document.getElementById('modal-answer').style.display = 'none';
+  document.getElementById('question-media-actions').hidden = !q.image && !q.mapEmbed;
+  ['image', 'map'].forEach(type => {
+    const container = document.getElementById(`question-${type}`);
+    container.hidden = true;
+    container.replaceChildren();
+    const button = document.getElementById(`show-${type}-btn`);
+    button.hidden = !(type === 'image' ? q.image : q.mapEmbed);
+    button.textContent = type === 'image' ? 'Vis bilde' : 'Vis område';
+    button.setAttribute('aria-expanded', 'false');
+  });
+  document.querySelector('.modal').scrollTop = 0;
   document.getElementById('reveal-btn').style.display = 'inline-block';
   document.getElementById('team-award').style.display = 'none';
   document.getElementById('modal').classList.add('active');
@@ -313,6 +332,45 @@ function openQuestion(col, row, animate = true) {
         transform: 'rotateY(180deg)'
       }
     ], { duration: 600, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' });
+  }
+  saveGame();
+}
+
+function toggleQuestionMedia(type, animate = true) {
+  const modal = document.getElementById('modal');
+  if (!['image', 'map'].includes(type) || !modal.classList.contains('active') ||
+      modal.classList.contains('closing')) return;
+  const question = categories[modal.dataset.col].questions[modal.dataset.row];
+  const source = type === 'image' ? quizImageData(question.image ?? '') : googleMapsEmbedUrl(question.mapEmbed ?? '');
+  if (!source) return;
+  const container = document.getElementById(`question-${type}`);
+  const button = document.getElementById(`show-${type}-btn`);
+  const show = container.hidden;
+  container.replaceChildren();
+  container.hidden = !show;
+  button.textContent = type === 'image' ? (show ? 'Skjul bilde' : 'Vis bilde') : (show ? 'Skjul område' : 'Vis område');
+  button.setAttribute('aria-expanded', String(show));
+  if (show) {
+    const media = document.createElement(type === 'image' ? 'img' : 'iframe');
+    if (type === 'image') {
+      media.alt = question.imageAlt;
+      media.addEventListener('error', () => {
+        container.textContent = 'Kunne ikke vise bildet. Velg bildet på nytt i redigeringen.';
+      }, { once: true });
+    } else {
+      media.title = 'Google Maps eller Street View for spørsmålet';
+      media.allowFullscreen = true;
+      media.referrerPolicy = 'no-referrer';
+      media.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-popups');
+    }
+    media.src = source;
+    container.append(media);
+    if (animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      container.animate([
+        { opacity: 0, transform: 'translateY(8px)' },
+        { opacity: 1, transform: 'translateY(0)' }
+      ], { duration: 240, easing: 'ease-out' });
+    }
   }
   saveGame();
 }
@@ -505,6 +563,11 @@ async function closeModal(animate = true) {
   countdownPausedMs = null;
   clearInterval(songInterval);
   spotifyController?.pause();
+  ['image', 'map'].forEach(type => {
+    const container = document.getElementById(`question-${type}`);
+    container.hidden = true;
+    container.replaceChildren();
+  });
   card.getAnimations().forEach(animation => animation.cancel());
   try {
     if (animate && cell && modal.classList.contains('active') &&

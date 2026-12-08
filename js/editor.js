@@ -9,6 +9,7 @@ let savedQuizzes = [];
 let selectedCategoryIndex = 0;
 const exportQuizMarkup = document.getElementById('export-quiz').innerHTML;
 const importQuizMarkup = document.getElementById('import-quiz').innerHTML;
+const maxQuizImageBytes = 200 * 1024;
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, character => ({
@@ -28,6 +29,78 @@ function spotifyTrackId(value) {
     return url.pathname.match(/^\/(?:intl-[a-z]+\/)?track\/([A-Za-z0-9]{22})\/?$/)?.[1] ?? null;
   } catch {
     return null;
+  }
+}
+
+function googleMapsEmbedUrl(value) {
+  let text = value.trim();
+  if (!text) return '';
+  if (text.length > 20000) return null;
+  if (/^<iframe\b/i.test(text)) {
+    text = text.match(/\ssrc\s*=\s*(["'])(.*?)\1/i)?.[2]?.replace(/&amp;/g, '&') ?? '';
+  }
+  try {
+    const url = new URL(text);
+    const pb = url.searchParams.get('pb');
+    if (url.protocol !== 'https:' || !['google.com', 'www.google.com'].includes(url.hostname) ||
+        url.port || url.username || url.password || url.pathname !== '/maps/embed' || !pb) return null;
+    const embed = `https://www.google.com/maps/embed?${new URLSearchParams({ pb })}`;
+    return embed.length <= 20000 ? embed : null;
+  } catch {
+    return null;
+  }
+}
+
+function quizImageData(value) {
+  if (value === '') return '';
+  if (typeof value !== 'string' || value.length > Math.ceil(maxQuizImageBytes / 3) * 4 + 30 ||
+      !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) return null;
+  try {
+    const bytes = atob(value.slice(value.indexOf(',') + 1));
+    if (bytes.length > maxQuizImageBytes) return null;
+    const valid = value.startsWith('data:image/jpeg;')
+      ? bytes.startsWith('\xff\xd8\xff')
+      : value.startsWith('data:image/png;')
+        ? bytes.startsWith('\x89PNG\r\n\x1a\n')
+        : bytes.startsWith('RIFF') && bytes.slice(8, 12) === 'WEBP';
+    return valid ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+async function prepareQuizImage(file) {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) {
+    throw new Error('Velg et JPG-, PNG- eller WebP-bilde på høyst 10 MB.');
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    try {
+      await image.decode();
+    } catch {
+      throw new Error('Velg en gyldig JPG-, PNG- eller WebP-fil.');
+    }
+    if (image.naturalWidth * image.naturalHeight > 40000000) {
+      throw new Error('Bildet er for stort. Velg et bilde med lavere oppløsning.');
+    }
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    let scale = Math.min(1, 1280 / Math.max(image.naturalWidth, image.naturalHeight));
+    let data;
+    do {
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      data = canvas.toDataURL('image/jpeg', 0.8);
+      scale *= 0.75;
+    } while (data.length > Math.ceil(maxQuizImageBytes / 3) * 4 + 23);
+    return data;
+  } finally {
+    URL.revokeObjectURL(url);
   }
 }
 
@@ -57,14 +130,30 @@ function validateQuiz(quiz) {
       if (spotify === null) {
         throw new Error(`${location}: Lim inn en gyldig Spotify-lenke til en sang.`);
       }
+      const image = quizImageData(question.image ?? '');
+      if (image === null) {
+        throw new Error(`${location}: Velg bildet på nytt. Bruk JPG, PNG eller WebP på høyst 200 kB i JSON-filen.`);
+      }
+      if ((question.imageAlt != null && typeof question.imageAlt !== 'string') ||
+          (image && (!question.imageAlt?.trim() || question.imageAlt.length > 300))) {
+        throw new Error(`${location}: Beskriv bildet med 1 til 300 tegn, uten å røpe svaret.`);
+      }
+      if (question.mapEmbed != null && typeof question.mapEmbed !== 'string') {
+        throw new Error(`${location}: Lim inn en innebyggingslenke fra Google Maps.`);
+      }
+      const mapEmbed = googleMapsEmbedUrl(question.mapEmbed ?? '');
+      if (mapEmbed === null) {
+        throw new Error(`${location}: Bruk «Del» og «Bygg inn et kart» i Google Maps, og lim inn HTML-koden derfra.`);
+      }
       const q = question.q.trim();
       const a = question.a.trim();
-      if ((q || a || spotify) && (!q || !a)) {
-        throw new Error(`${location}: Fyll ut både spørsmål og svar, eller la begge stå tomme uten sang.`);
+      if ((q || a || spotify || image || mapEmbed) && (!q || !a)) {
+        throw new Error(`${location}: Fyll ut både spørsmål og svar, eller fjern innholdet fra spørsmålet.`);
       }
       if (q && a) questionCount++;
       return {
-        points: question.points, q, a, spotify,
+        points: question.points, q, a, spotify, image,
+        imageAlt: image ? question.imageAlt.trim() : '', mapEmbed,
         answerSeconds: question.answerSeconds ?? null,
         songSeconds: question.songSeconds ?? 20
       };
@@ -131,6 +220,28 @@ function renderQuizEditor() {
             <label for="song-time-${col}-${row}">Spilletid i sekunder
               <input id="song-time-${col}-${row}" data-field="songSeconds" type="number" min="1" max="3600" step="1" value="${question.songSeconds ?? 20}" required>
             </label>
+          </fieldset>
+          <fieldset class="media-editor">
+            <legend>Legg til bilde (valgfritt)</legend>
+            <label for="image-${col}-${row}">Velg bilde
+              <input id="image-${col}-${row}" data-image-upload type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="image-help-${col}-${row}">
+            </label>
+            <p id="image-help-${col}-${row}" class="media-help">JPG, PNG eller WebP, maks 10 MB. Bildet tilpasses automatisk og følger med når du eksporterer quizen.</p>
+            <img class="editor-image-preview" data-image-preview ${question.image ? `src="${escapeHtml(question.image)}"` : 'hidden'} alt="${escapeHtml(question.imageAlt ?? '')}">
+            <div data-image-description ${question.image ? '' : 'hidden'}>
+              <label for="image-alt-${col}-${row}">Bildebeskrivelse
+                <input id="image-alt-${col}-${row}" data-field="imageAlt" value="${escapeHtml(question.imageAlt ?? '')}" maxlength="300" ${question.image ? 'required' : ''} placeholder="Beskriv motivet uten å røpe svaret">
+              </label>
+            </div>
+            <button type="button" class="secondary-btn" data-remove-image ${question.image ? '' : 'disabled'}>Fjern bilde</button>
+            <p class="media-status" data-image-status role="status"></p>
+          </fieldset>
+          <fieldset class="media-editor">
+            <legend>Legg til område (valgfritt)</legend>
+            <label for="map-${col}-${row}">Google Maps eller Street View
+              <textarea id="map-${col}-${row}" data-field="mapEmbed" rows="2" aria-describedby="map-help-${col}-${row}" placeholder="Lim inn innebyggingslenken eller HTML-koden">${escapeHtml(question.mapEmbed ?? '')}</textarea>
+            </label>
+            <p id="map-help-${col}-${row}" class="media-help">I Google Maps eller Street View: Åpne delingsmenyen, velg fanen for innebygging og «Kopier HTML». Krever internett. Visningen kan røpe stedsnavnet.</p>
           </fieldset>
         </details>`).join('')}
     </section>`).join('');
@@ -309,6 +420,77 @@ document.getElementById('quiz-editor').addEventListener('input', event => {
   }
   const value = input.type === 'number' ? (input.value === '' ? null : input.valueAsNumber) : input.value;
   category.questions[Number(questionElement.dataset.row)][input.dataset.field] = value;
+  if (input.dataset.field === 'mapEmbed') {
+    input.setCustomValidity(googleMapsEmbedUrl(value) === null
+      ? 'Bruk «Del» og «Bygg inn et kart» i Google Maps, og lim inn HTML-koden derfra.' : '');
+  }
+  if (input.dataset.field === 'imageAlt') {
+    questionElement.querySelector('[data-image-preview]').alt = value;
+  }
+});
+
+document.getElementById('category-editor').addEventListener('change', async event => {
+  const input = event.target;
+  if (!input.matches('[data-image-upload]')) return;
+  const file = input.files[0];
+  input.value = '';
+  if (!file || quizBusy) return;
+  const element = input.closest('[data-row]');
+  const question = quizDraft.categories[Number(input.closest('[data-col]').dataset.col)].questions[Number(element.dataset.row)];
+  const status = element.querySelector('[data-image-status]');
+  const controls = [...document.getElementById('quiz-editor').querySelectorAll('button, input, textarea, select')].map(control => ({
+    element: control, disabled: control.disabled
+  }));
+  quizBusy = true;
+  controls.forEach(({ element }) => { element.disabled = true; });
+  input.setAttribute('aria-busy', 'true');
+  status.dataset.state = 'loading';
+  status.innerHTML = '<span class="button-spinner" aria-hidden="true"></span>Klargjør bildet';
+  let added = false;
+  try {
+    question.image = await prepareQuizImage(file);
+    const preview = element.querySelector('[data-image-preview]');
+    preview.src = question.image;
+    preview.hidden = false;
+    element.querySelector('[data-image-description]').hidden = false;
+    element.querySelector('[data-field="imageAlt"]').required = true;
+    status.dataset.state = 'ready';
+    status.textContent = 'Bildet er lagt til.';
+    added = true;
+  } catch (error) {
+    status.dataset.state = 'error';
+    status.textContent = `Kunne ikke legge til bildet. ${error.message}`;
+  } finally {
+    quizBusy = false;
+    controls.forEach(({ element, disabled }) => { element.disabled = disabled; });
+    element.querySelector('[data-remove-image]').disabled = !question.image;
+    input.removeAttribute('aria-busy');
+    if (added) element.querySelector('[data-field="imageAlt"]').focus();
+  }
+});
+
+document.getElementById('category-editor').addEventListener('click', event => {
+  const button = event.target.closest('[data-remove-image]');
+  if (!button || quizBusy) return;
+  const element = button.closest('[data-row]');
+  const question = quizDraft.categories[Number(button.closest('[data-col]').dataset.col)].questions[Number(element.dataset.row)];
+  question.image = '';
+  question.imageAlt = '';
+  const preview = element.querySelector('[data-image-preview]');
+  preview.hidden = true;
+  preview.removeAttribute('src');
+  preview.alt = '';
+  element.querySelector('[data-image-description]').hidden = true;
+  const description = element.querySelector('[data-field="imageAlt"]');
+  description.value = '';
+  description.required = false;
+  button.disabled = true;
+  const status = element.querySelector('[data-image-status]');
+  status.dataset.state = 'ready';
+  status.textContent = 'Bildet er fjernet.';
+  document.getElementById('editor-status').textContent = '';
+  document.getElementById('editor-error').textContent = '';
+  element.querySelector('[data-image-upload]').focus();
 });
 
 document.getElementById('column-count').addEventListener('change', event => {
