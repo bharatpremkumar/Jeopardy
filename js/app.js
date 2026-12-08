@@ -96,8 +96,8 @@ function restoreGame() {
         categories[active.col]?.questions[active.row]?.q &&
         !usedQuestions.has(`${active.col}-${active.row}`)) {
       openQuestion(active.col, active.row, false);
-      if (active.imageVisible === true) toggleQuestionMedia('image', false);
-      if (active.mapVisible === true) toggleQuestionMedia('map', false);
+      if (active.imageVisible === true) toggleQuestionMedia('image', false, false);
+      if (active.mapVisible === true) toggleQuestionMedia('map', false, false);
       if (Number.isSafeInteger(active.countdownPausedMs) && active.countdownPausedMs > 0) {
         startCountdown(Date.now() + active.countdownPausedMs, false);
         toggleCountdown();
@@ -251,11 +251,11 @@ function updateTurn() {
 
 function renderBoard() {
   const board = document.getElementById('board');
-  board.style.gridTemplateColumns = `repeat(${categories.length}, 1fr)`;
+  board.style.gridTemplateColumns = `repeat(${categories.length}, minmax(0, 1fr))`;
   board.style.minWidth = `${categories.length * 120}px`;
   let html = '';
   categories.forEach(c => {
-    html += `<div class="category-header">${escapeHtml(c.name)}</div>`;
+    html += `<div class="category-header"><span>${escapeHtml(c.name)}</span></div>`;
   });
   for (let row = 0; row < 5; row++) {
     for (let col = 0; col < categories.length; col++) {
@@ -267,8 +267,40 @@ function renderBoard() {
       }
     }
   }
+  categoryHeaderObserver.disconnect();
   board.innerHTML = html;
+  board.querySelectorAll('.category-header').forEach(header => categoryHeaderObserver.observe(header));
+  fitCategoryHeaders();
 }
+
+function fitCategoryHeaders() {
+  document.querySelectorAll('.category-header').forEach(header => {
+    const style = getComputedStyle(header);
+    const height = header.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    if (header.clientWidth === 0 || height <= 0) return;
+    const label = header.firstElementChild;
+    const width = header.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    let min = 8;
+    let max = Math.floor(height / 1.05);
+    label.style.fontSize = `${min}px`;
+    label.style.overflowWrap = 'normal';
+    if (label.scrollWidth > width) label.style.overflowWrap = 'anywhere';
+    while (min < max) {
+      const size = Math.ceil((min + max) / 2);
+      label.style.fontSize = `${size}px`;
+      if (label.scrollHeight <= height && label.scrollWidth <= width) {
+        min = size;
+      } else {
+        max = size - 1;
+      }
+    }
+    label.style.fontSize = `${min}px`;
+  });
+}
+
+const categoryHeaderObserver = new ResizeObserver(fitCategoryHeaders);
+document.fonts.ready.then(fitCategoryHeaders);
+document.fonts.addEventListener('loadingdone', fitCategoryHeaders);
 
 function openQuestion(col, row, animate = true) {
   if (document.getElementById('modal').classList.contains('active')) return;
@@ -282,8 +314,15 @@ function openQuestion(col, row, animate = true) {
   clearInterval(countdownInterval);
   countdownEndsAt = null;
   countdownPausedMs = null;
-  document.getElementById('countdown').hidden = true;
-  document.getElementById('countdown-btn').textContent = 'Start nedtelling';
+  const mediaCountdown = !q.spotify && Boolean(q.image || q.mapEmbed);
+  const countdown = document.getElementById('countdown');
+  countdown.hidden = true;
+  countdown.classList.toggle('countdown-bar', mediaCountdown);
+  document.getElementById(mediaCountdown ? 'question-media-actions' : 'countdown-controls').append(countdown);
+  const countdownButton = document.getElementById('countdown-btn');
+  countdownButton.hidden = Boolean(q.spotify) || mediaCountdown;
+  countdownButton.textContent = 'Start nedtelling';
+  document.getElementById('countdown-controls').hidden = mediaCountdown;
   document.getElementById('modal-category').textContent = cat.name;
   document.getElementById('modal-points').textContent = q.points + ' poeng';
   document.getElementById('modal-question').textContent = q.spotify ? `🎧\n${q.q}` : q.q;
@@ -336,7 +375,7 @@ function openQuestion(col, row, animate = true) {
   saveGame();
 }
 
-function toggleQuestionMedia(type, animate = true) {
+function toggleQuestionMedia(type, animate = true, startTimer = true) {
   const modal = document.getElementById('modal');
   if (!['image', 'map'].includes(type) || !modal.classList.contains('active') ||
       modal.classList.contains('closing')) return;
@@ -354,6 +393,9 @@ function toggleQuestionMedia(type, animate = true) {
     const media = document.createElement(type === 'image' ? 'img' : 'iframe');
     if (type === 'image') {
       media.alt = question.imageAlt;
+      media.addEventListener('load', () => {
+        if (container.contains(media)) fitQuestionMedia(true);
+      }, { once: true });
       media.addEventListener('error', () => {
         container.textContent = 'Kunne ikke vise bildet. Velg bildet på nytt i redigeringen.';
       }, { once: true });
@@ -365,6 +407,7 @@ function toggleQuestionMedia(type, animate = true) {
     }
     media.src = source;
     container.append(media);
+    if (startTimer && !question.spotify && countdownEndsAt === null) startCountdown();
     if (animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       container.animate([
         { opacity: 0, transform: 'translateY(8px)' },
@@ -372,8 +415,53 @@ function toggleQuestionMedia(type, animate = true) {
       ], { duration: 240, easing: 'ease-out' });
     }
   }
+  if (!show && ['image', 'map'].every(mediaType => document.getElementById(`question-${mediaType}`).hidden)) {
+    if (!question.spotify) {
+      clearInterval(countdownInterval);
+      countdownEndsAt = null;
+      countdownPausedMs = null;
+      document.getElementById('countdown').hidden = true;
+    }
+    document.querySelector('.modal').scrollTo({ top: 0, behavior: 'instant' });
+  } else {
+    fitQuestionMedia(true);
+  }
   saveGame();
 }
+
+function fitQuestionMedia(scroll = false) {
+  const overlay = document.getElementById('modal');
+  if (!overlay.classList.contains('active') || overlay.classList.contains('closing')) return;
+  const media = ['image', 'map'].map(type => document.getElementById(`question-${type}`))
+    .filter(container => !container.hidden);
+  if (!media.length) return;
+  const modal = document.querySelector('.modal');
+  const controls = document.getElementById('question-media-actions');
+  const outerHeight = element => {
+    const style = getComputedStyle(element);
+    return style.display === 'none' ? 0 :
+      element.offsetHeight + parseFloat(style.marginTop) + parseFloat(style.marginBottom);
+  };
+  const reserved = [controls, document.getElementById('countdown-controls'),
+    document.getElementById('modal-answer'), document.getElementById('reveal-btn'),
+    document.getElementById('team-award')].reduce((height, element) => height + outerHeight(element), 32);
+  const margins = media.reduce((height, element) => height + outerHeight(element) - element.offsetHeight, 0);
+  const available = Math.max(160, (modal.clientHeight - reserved - margins) / media.length);
+  media.forEach(container => container.style.setProperty('--media-height', `${available}px`));
+  const last = Array.from(modal.children).filter(element => getComputedStyle(element).display !== 'none').at(-1);
+  const contentHeight = last.getBoundingClientRect().bottom - controls.getBoundingClientRect().top;
+  modal.style.setProperty('--media-scroll-space', `${Math.max(0, modal.clientHeight - contentHeight - 16)}px`);
+  if (scroll) {
+    modal.scrollTo({
+      top: modal.scrollTop + controls.getBoundingClientRect().top - modal.getBoundingClientRect().top - 16,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+    });
+  }
+}
+
+const questionMediaLayoutObserver = new ResizeObserver(() => fitQuestionMedia(true));
+questionMediaLayoutObserver.observe(document.querySelector('.modal'), { box: 'border-box' });
+questionMediaLayoutObserver.observe(document.getElementById('question-media-actions'));
 
 window.onSpotifyIframeApiReady = IFrameAPI => {
   spotifyApi = IFrameAPI;
@@ -462,7 +550,9 @@ function toggleCountdown() {
 }
 
 function startCountdown(endsAt = Date.now() + countdownDurationSeconds * 1000, animate = true) {
-  if (document.getElementById('modal').classList.contains('closing')) return;
+  const modal = document.getElementById('modal');
+  if (!modal.classList.contains('active') || modal.classList.contains('closing') ||
+      categories[modal.dataset.col].questions[modal.dataset.row].spotify) return;
   clearInterval(countdownInterval);
   countdownEndsAt = endsAt;
   countdownPausedMs = null;
@@ -492,6 +582,7 @@ function updateCountdown() {
     ? 'Trykk for å fortsette' : seconds > 0 ? 'Trykk for å pause' : '';
   countdown.classList.toggle('paused', paused);
   countdown.style.setProperty('--elapsed', String(60 * (1 - Math.min(seconds / countdownDurationSeconds, 1))));
+  countdown.style.setProperty('--remaining', String(Math.min(seconds / countdownDurationSeconds, 1)));
   countdown.style.setProperty('--countdown-hue', String(Math.min(seconds / countdownDurationSeconds, 1) * 120));
   countdown.classList.toggle('warning', seconds > 0 && seconds <= 10);
   countdown.classList.toggle('expired', seconds === 0);
